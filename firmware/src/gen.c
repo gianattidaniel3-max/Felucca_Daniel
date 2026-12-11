@@ -652,8 +652,32 @@ static const char *const CAL_ABBR[CS_N] = {"SP", "TH", "HV", "CR", "VL", "RS", "
 static const char *const CAL_FNAME[CS_N] = {"SPORE", "THORN", "HIVE", "CARRION", "VEIL", "RUST", "LITANY", "UNDERTOW",
                                             "WIRE", "MOTH"};
 #define GN_IS_CAL(e) ((e) == ENGI_CAL)
+/* HIVE RUSSOLO BAYAREA (eng_tn.c): families of Tonitor's kinds (a draw: one of the family's kinds, a new seed) */
+typedef struct { const char *abbr, *name; uint8_t n, k[4]; } gn_tnf_t;
+static const gn_tnf_t GN_HIVE[] = {
+    {"SU", "SUB", 1, {HK_SUB}}, {"LD", "LEAD", 1, {HK_LEAD}}, {"ST", "STAB", 1, {HK_STAB}}, {"PD", "PAD", 1, {HK_PAD}},
+    {"DR", "DRONE", 1, {HK_DRONE}}, {"W", "WASH", 1, {HK_WASH}}, {"CL", "CLUSTER", 1, {HK_CLUSTER}},
+    {"M", "METAL", 1, {HK_METAL}}, {"SP", "SPECTRA", 1, {HK_SPECTRA}}, {"TX", "TEXTURE", 3, {HK_GROUND, HK_AIR, HK_TIDES}},
+};
+static const gn_tnf_t GN_RUS[] = {
+    {"NS", "NOISE", 3, {RK_HOLD, RK_DUST, RK_CRACKLE}}, {"GT", "GATES", 1, {RK_GATES}}, {"LG", "LOGIC", 2, {RK_NOR, RK_XOR}},
+    {"RG", "RING", 1, {RK_RING}}, {"CS", "CASCADE", 1, {RK_CASCADE}}, {"CL", "CLANG", 1, {RK_CLANG}},
+    {"BF", "BUFFERS", 4, {RK_CHUNKS, RK_JUMP, RK_WANDER, RK_BEND}}, {"QD", "QUAD", 2, {RK_QUAD, RK_BLIPS}},
+    {"LN", "WALK", 1, {RK_WALK}}, {"CH", "CHORD", 1, {RK_CHORD}},
+};
+static const gn_tnf_t GN_BAY[] = {
+    {"BO", "BONGO", 1, {BK_BONGO}}, {"PL", "PLUCK", 1, {BK_PLUCK}}, {"CH", "CHIME", 1, {BK_CHIME}},
+    {"FO", "FOLDED", 1, {BK_FOLDED}}, {"SL", "SWELL", 1, {BK_SWELL}}, {"DR", "DRONE", 1, {BK_DRONE}},
+};
+static const gn_tnf_t *gn_tn(uint32_t e, uint32_t *n)
+{
+    *n = e == ENGI_HIVE ? NELEM(GN_HIVE) : e == ENGI_RUS ? NELEM(GN_RUS) : e == ENGI_BAY ? NELEM(GN_BAY) : 0u;
+    return e == ENGI_HIVE ? GN_HIVE : e == ENGI_RUS ? GN_RUS : e == ENGI_BAY ? GN_BAY : 0;
+}
+#define GN_IS_TN(e) TN_IS(e)
 #else
 #define GN_IS_CAL(e) 0
+#define GN_IS_TN(e) 0
 #endif
 static uint32_t gn_nfam(uint32_t e)
 {
@@ -661,6 +685,11 @@ static uint32_t gn_nfam(uint32_t e)
 #if FELUCCA_CAL
     if (GN_IS_CAL(e))
         return CS_N;
+    if (GN_IS_TN(e)) {
+        uint32_t n;
+        gn_tn(e, &n);
+        return n;
+    }
 #endif
     return e == ENGI_FM6 ? FMF_N : s ? s->n : 0u;
 }
@@ -673,6 +702,11 @@ static const char *gn_fam_abbr(uint32_t e, uint32_t f)
 #if FELUCCA_CAL
     if (GN_IS_CAL(e))
         return CAL_ABBR[f % CS_N];
+    if (GN_IS_TN(e)) {
+        uint32_t n;
+        const gn_tnf_t *F = gn_tn(e, &n);
+        return f < n ? F[f].abbr : "-";
+    }
 #endif
     return e == ENGI_FM6 ? FMF_ABBR[f % FMF_N] : s && f < s->n ? s->f[f].abbr : "-";
 }
@@ -682,6 +716,11 @@ static const char *gn_fam_name(uint32_t e, uint32_t f)
 #if FELUCCA_CAL
     if (GN_IS_CAL(e))
         return CAL_FNAME[f % CS_N];
+    if (GN_IS_TN(e)) {
+        uint32_t n;
+        const gn_tnf_t *F = gn_tn(e, &n);
+        return f < n ? F[f].name : "-";
+    }
 #endif
     return e == ENGI_FM6 ? FMF_NAME[f % FMF_N] : s && f < s->n ? s->f[f].name : "-";
 }
@@ -753,6 +792,20 @@ static void gn_generate(track_t *t, uint32_t f)
         t->p[P_CHOR] = 10;
         t->p[P_DLY] = (int16_t)tnr_in(&r, 10, 30);
         t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 55, 85) : tnr_in(&r, 30, 60));
+    } else if (GN_IS_TN(e)) {                          /* one of the family's kinds, a new seed, the track's path */
+        uint32_t n, seed = (uint32_t)tnr_below(&r, 128 * 128);
+        const gn_tnf_t *F = gn_tn(e, &n);
+        t->p[P_E0] = (int16_t)F[f].k[tnr_below(&r, F[f].n)];
+        t->p[P_E1] = (int16_t)(seed >> 7);
+        t->p[P_E2] = (int16_t)(seed & 127u);
+        t->p[P_E3] = (int16_t)path;
+        for (i = 4; i < 8u; i++)
+            t->p[P_E0 + i] = 0;
+        t->p[P_VOICE] = e == ENGI_RUS ? V_LEGATO : V_POLY;
+        t->p[P_CHOR] = (int16_t)(e == ENGI_RUS ? 0 : tnr_in(&r, 0, 20));
+        t->p[P_DLY] = (int16_t)tnr_in(&r, path == PATH_EXP ? 10 : 15, path == PATH_EXP ? 35 : 30);
+        t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 55, 85) : tnr_in(&r, 25, 55));
+        t->p[P_DIST] = (int16_t)(path == PATH_EXP ? tnr_in(&r, 0, 25) : 0);
     } else
 #endif
     if (e == ENGI_FM6) {

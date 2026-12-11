@@ -236,6 +236,8 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
     0x00,
 #endif
     0x67,                                             /* CALIGULA: CC74 DPTH, CC71 CHAO */
+    0x86, 0x58, 0x67,                                 /* HIVE: CC74 CUT, CC71 MOVE; RUSSOLO: PAR1, RAND; BAYAREA: FOLD, FM */
+    0x00, 0x00,                                       /* 19 20 reserved */
 #endif
 };
 /* a CC sets parameter id of track t as a knob would: 0..127 over its range */

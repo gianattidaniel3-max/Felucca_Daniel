@@ -46,6 +46,7 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #endif
 #if FELUCCA_CAL
 #include "eng_cal.c"             /* CALIGULA: an organism, after Tonitor (eng_cal.c, GPL-3.0-only) */
+#include "eng_tn.c"              /* HIVE RUSSOLO BAYAREA, after Tonitor (Felucca_Daniel: box B) */
 /* engines 13 / 14 when SLICE / ADPCM are not built (FELUCCA_CAL makes CALIGULA 15): silent, never offered (eng_ok) */
 static void eng_reserved_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
 static void eng_reserved_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
@@ -68,24 +69,33 @@ static const engine_t ENG_RESERVED = {
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
+/* box B (Felucca_Daniel): the engines it does not offer are silent slots there (ENG_RESERVED), so their sounds and
+ * render code are not in its image (the room its own engines take) */
+#if FELUCCA_VARIANT_B
+#define B_OFF(x) (&ENG_RESERVED)
+#define A_OFF(x) (x)
+#else
+#define B_OFF(x) (x)
+#define A_OFF(x) (&ENG_RESERVED)                 /* (box A: B's own engines not in its image either) */
+#endif
 static const engine_t *const ENGINES[NENGINES] = {
-    &ENG_ANALOG,                 /* 0 */
+    B_OFF(&ENG_ANALOG),          /* 0 */
 #if FELUCCA_FM4
     &ENG_DIGITAL,                /* 1 (ENGI_DIGITAL) */
 #else
     &ENG_FM4_GONE,               /* 1: reserved (DIGITAL, retired: its sounds convert to FM6, fm4_convert.c) */
 #endif
-    &ENG_PHASE,                  /* 2 */
-    &ENG_LOFI,                   /* 3 */
-    &ENG_SAMPLE,                 /* 4 */
-    &ENG_FORMANT,                /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
-    &ENG_TRIO,                   /* 6 */
-    &ENG_WHEEL,                  /* 7 */
+    B_OFF(&ENG_PHASE),           /* 2 */
+    B_OFF(&ENG_LOFI),            /* 3 */
+    B_OFF(&ENG_SAMPLE),          /* 4 */
+    B_OFF(&ENG_FORMANT),         /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
+    B_OFF(&ENG_TRIO),            /* 6 */
+    B_OFF(&ENG_WHEEL),           /* 7 */
     &ENG_GRAIN,                  /* 8 */
-    &ENG_PHYS,                   /* 9 (ENGI_PHYS) */
+    B_OFF(&ENG_PHYS),            /* 9 (ENGI_PHYS) */
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
-    &ENG_NOISE,                  /* 11 */
-    &ENG_FM6,                    /* 12 (ENGI_FM6) */
+    B_OFF(&ENG_NOISE),           /* 11 */
+    B_OFF(&ENG_FM6),             /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
 #elif FELUCCA_CAL
@@ -98,6 +108,11 @@ static const engine_t *const ENGINES[NENGINES] = {
 #endif
 #if FELUCCA_CAL
     &ENG_CAL,                    /* 15 (ENGI_CAL: Felucca_Daniel's CALIGULA) */
+    A_OFF(&ENG_HIVE),            /* 16 (box B: Tonitor's HIVE, eng_tn.c) */
+    A_OFF(&ENG_RUS),             /* 17 (box B: RUSSOLO) */
+    A_OFF(&ENG_BAY),             /* 18 (box B: BAYAREA) */
+    &ENG_RESERVED,               /* 19: DRUID's, kept */
+    &ENG_RESERVED,               /* 20: ANIMA's, kept */
 #endif
 };
 
@@ -149,7 +164,7 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_VARIANT_B
-    15, 8, 10,                   /* box B (Felucca_Daniel): CALIGULA GRAIN DRUM */
+    15, 16, 17, 18, 8, 10,       /* box B (Felucca_Daniel): CALIGULA HIVE RUSSOLO BAYAREA GRAIN DRUM */
 #else
     0,                           /* ANALOG */
     12,                          /* FM6 */
@@ -181,7 +196,7 @@ static int eng_ok(uint32_t e)
 {
     return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SAMPLE || e != ENGI_SAMPLE) &&
            (FELUCCA_SLICE || e != 13u) && (FELUCCA_ADPCM || e != ENGI_ADPCM) &&
-           (!FELUCCA_VARIANT_B || (FELUCCA_B_ENGS >> e & 1u));
+           (FELUCCA_VARIANT_B ? (FELUCCA_B_ENGS >> e & 1u) != 0u : !(FELUCCA_CAL && (FELUCCA_A_ENGS_OFF >> e & 1u)));
 }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)

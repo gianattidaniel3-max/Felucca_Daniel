@@ -1558,6 +1558,9 @@ static void ui_input(void)
     fm6_poll();                                         /* FM6: PTCH turned -> its patch */
 #if FELUCCA_CAL
     cal_poll();                                         /* CALIGULA: its design drawn, its level measured */
+#if FELUCCA_VARIANT_B
+    tn_poll();                                          /* HIVE RUSSOLO BAYAREA: the same (eng_tn.c; box B's) */
+#endif
 #endif
 #if !FELUCCA_FM4
     for (k = 0; k < NTRK; k++)                          /* a DIGITAL sound any other way (the paths convert it */

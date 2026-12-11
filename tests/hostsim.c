@@ -135,6 +135,15 @@ static void host_preset(track_t *t, uint32_t e, uint32_t pi)
     host_preset_req(t, e, pi);
     t->engine = t->eng_req;                       /* (DIGITAL without FELUCCA_FM4: FM6) */
     eng_mem_claim(t);                             /* (voice.c engine_block would at the next block) */
+#if FELUCCA_CAL
+    if (TN_IS(t->engine % NENGINES) && t >= trk && t < trk + NPART) {   /* (Felucca_Daniel: HIVE RUSSOLO BAYAREA:
+                                                   * the design drawn and its level measured, as the main loop would) */
+        uint32_t n;
+        tn_block(t);
+        for (n = 0; n < 4000u && (tn_m.part >= 0 || !tn_measured[t - trk]); n++)
+            tn_poll();
+    }
+#endif
 }
 
 /* A saved SAMPLE PERC sound, as 1.0.2 and earlier stored it (SET 4, the GM kit; retired since: every load

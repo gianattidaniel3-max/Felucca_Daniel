@@ -5106,7 +5106,8 @@ static int test_fm4_retired(void)
 {
     int bad = 0, ok = 1;
     uint32_t i, k, e, total, seen = 0, all = ((1u << NENGINES) - 1u) & ~(1u << ENGI_DIGITAL) & ~(FELUCCA_SAMPLE ? 0u : 1u << ENGI_SAMPLE) &
-                                ~(FELUCCA_CAL && !FELUCCA_SLICE ? 1u << 13 : 0u) & ~(FELUCCA_CAL && !FELUCCA_ADPCM ? 1u << ENGI_ADPCM : 0u);
+                                ~(FELUCCA_CAL && !FELUCCA_SLICE ? 1u << 13 : 0u) & ~(FELUCCA_CAL && !FELUCCA_ADPCM ? 1u << ENGI_ADPCM : 0u) &
+                                ~(FELUCCA_CAL ? FELUCCA_A_ENGS_OFF : 0u);   /* (Felucca_Daniel: box B's own) */
     int16_t p[P_COUNT];
     uint8_t v[FP_SIZE + 1u];
     ui_power_on();

@@ -631,6 +631,9 @@ static const eqa_set_t EQA[] = {
     {8, NELEM(GN_GRAIN) + 1u, EQA_GN11},
 #if FELUCCA_CAL
     {ENGI_CAL, CS_N + 1u, EQA_GN11},                   /* (the ten species and PTH: no VAR) */
+    {ENGI_HIVE, NELEM(GN_HIVE) + 1u, EQA_GN11},        /* (Felucca_Daniel, box B: the families and PTH) */
+    {ENGI_RUS, NELEM(GN_RUS) + 1u, EQA_GN11},
+    {ENGI_BAY, NELEM(GN_BAY) + 1u, EQA_GN11},
 #endif
 };
 typedef char eqa_gn_fits[FMF_N <= GN_MAXF && NELEM(GN_ANALOG) <= GN_MAXF && NELEM(GN_PHYS) <= GN_MAXF &&

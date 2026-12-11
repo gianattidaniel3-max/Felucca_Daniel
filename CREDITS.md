@@ -17,6 +17,11 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
   METAL HISS models ported from [Hortator](https://github.com/DeadActive/hortator) by DEADACTIVE (GPL-3.0-only), its
   integer ports of [Plaits](https://github.com/pichenettes/eurorack/tree/master/plaits)' drum algorithms and stmlib by
   Emilie Gillet, Mutable Instruments ([MIT](LICENSES/MIT-Mutable-Instruments.txt)); DRUM's whole-kit draws (CL PL PTH)
+- Box B's HIVE, RUSSOLO and BAYAREA (`firmware/src/tn/`, glue in `firmware/src/eng_tn.c`): ported from
+  [Tonitor](https://github.com/nzimas/tonitor) by Nuno Zimas (GPL-3.0-only), as Tonitor has them: HIVE after the
+  SWARMER machine of DigiRust (Nuno Zimas); RUSSOLO after the techniques of
+  [Noisferatu](https://github.com/rob-scape/noisferatu) by Robert Heel (GPL-3.0); BAYAREA a fixed-point port of the
+  bayarea opcode of Vascular. Their tables: `tools/gen_tn_tables.py`, after Tonitor's `tools/gen_tables.py`
 - Fonts: [Inter Tight](https://github.com/rsms/inter-tight) by The Inter Project Authors, [SIL OFL 1.1](LICENSES/OFL-InterTight.txt);
   the browser emulator's labels: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by The DotGothic16 Project Authors, [SIL OFL 1.1](LICENSES/OFL-DotGothic16.txt)
 - Samples: [Versilian Studios](https://versilian-studios.com/) [VSCO-2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL), CC0 1.0: the SAMPLE sets, also SLICE's PIANO and PIANO HD ([attribution](assets/samples-cc0/ATTRIBUTION.txt))

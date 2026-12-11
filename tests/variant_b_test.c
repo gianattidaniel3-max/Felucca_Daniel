@@ -28,20 +28,21 @@ int main(void)
     uint32_t i, k, e, seen = 0;
     project_t *p = calloc(1, sizeof *p);
     ui_power_on();
-    ok = NENG_SHOWN == 3 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == 8u && ENGINE_ORDER[2] == ENGI_DRUM;
+    ok = NENG_SHOWN == 6 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == ENGI_HIVE && ENGINE_ORDER[2] == ENGI_RUS &&
+         ENGINE_ORDER[3] == ENGI_BAY && ENGINE_ORDER[4] == 8u && ENGINE_ORDER[5] == ENGI_DRUM;
     for (e = 0; e < NENGINES; e++)
         ok &= eng_ok(e) == ((FELUCCA_B_ENGS >> e & 1u) != 0u);
-    bad += check("B: three engines to pick (CALIGULA GRAIN DRUM), in that order", ok);
+    bad += check("B: six engines to pick (CALIGULA HIVE RUSSOLO BAYAREA GRAIN DRUM), in that order", ok);
     ok = 1;
     for (k = 0; k < NTRK; k++)
         ok &= eng_ok(trk[k].eng_req) && trk[k].eng_req == TRK_DEF[k][0];
     bad += check("B: power-on parts CALIGULA GRAIN CALIGULA DRUM", ok && trk[3].eng_req == ENGI_DRUM);
     e = trk[0].eng_req;
-    for (i = 0; i < 7u; i++) {                         /* the ENG step wraps among B's only */
+    for (i = 0; i < 13u; i++) {                        /* the ENG step wraps among B's only */
         e = eng_step(e, 1);
         seen |= 1u << e;
     }
-    bad += check("B: stepping the engine visits B's three and nothing else", seen == FELUCCA_B_ENGS);
+    bad += check("B: stepping the engine visits B's six and nothing else", seen == FELUCCA_B_ENGS);
     project_capture(p);                                /* a project of box A: ANALOG FM6 PHYS on three parts */
     p->t[0].engine = 0;
     p->t[1].engine = ENGI_FM6;
@@ -64,6 +65,73 @@ int main(void)
         ok &= en > 1e6;
     }
     bad += check("B: every power-on part sounds", ok);
+    {   /* HIVE RUSSOLO BAYAREA: every preset sounds once its level is measured (tn_poll), and is silent 12 s after */
+        static const uint32_t E3[3] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY};
+        uint32_t j, pi;
+        int snd = 1, quiet = 1, meas = 1;
+        int32_t o[CTL];
+        for (j = 0; j < 3u; j++)
+            for (pi = 0; pi < ENGINES[E3[j]]->npresets; pi++) {
+                double en = 0, tail = 0;
+                int32_t pk = 0;
+                uint32_t b, q, n;
+                ui_power_on();
+                set_engine_of(&trk[0], E3[j]);
+                apply_preset_to(&trk[0], pi);
+                trk[0].engine = trk[0].eng_req;
+                eng_mem_claim(&trk[0]);
+                memset(o, 0, sizeof o);
+                tn_block(&trk[0]);                     /* (the block hook: the design drawn) */
+                for (n = 0; n < 2000u && (tn_m.part >= 0 || !tn_measured[0]); n++)
+                    tn_poll();
+                if (getenv("BDBG")) printf("key %x meas %u part %d out %d e %u\n", tn_key[0], tn_measured[0], tn_m.part, *tn_out_of(E3[j], &tn_des[0][tn_cur[0] & 1u]), trk[0].eng_req);
+                meas &= tn_measured[0] && tn_m.part < 0;
+                trk_note_on(&trk[0], 48, 110);
+                for (b = 0; b < 1200u; b++) {
+                    if (b == 600u)
+                        trk_note_off(&trk[0], 48);
+                    memset(o, 0, sizeof o);
+                    track_render(&trk[0], o, CTL);
+                    for (q = 0; q < CTL; q++) {
+                        en += (double)o[q] * o[q];
+                        if (abs(o[q]) > pk)
+                            pk = abs(o[q]);
+                    }
+                }
+                for (b = 0; b < 16000u; b++) {
+                    memset(o, 0, sizeof o);
+                    track_render(&trk[0], o, CTL);
+                    if (b > 15000u)
+                        for (q = 0; q < CTL; q++)
+                            tail += (double)o[q] * o[q];
+                }
+                if (getenv("BDBG")) printf("%s %s energy %.3g peak %d tail %.3g\n", ENGINES[E3[j]]->name, ENGINES[E3[j]]->presets[pi].name, en, pk, tail);
+                snd &= en > 1e6;
+                quiet &= tail < 1e3;
+            }
+        bad += check("B: HIVE RUSSOLO BAYAREA: every preset's level measured in the main loop", meas);
+        bad += check("B: HIVE RUSSOLO BAYAREA: every preset sounds", snd);
+        bad += check("B: HIVE RUSSOLO BAYAREA: every preset rings out to silence", quiet);
+    }
+    {   /* their generator keys: each family's key draws a sound of one of its kinds, on the track's path */
+        static const uint32_t E3[3] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY};
+        uint32_t j, f, n;
+        int okg = 1;
+        for (j = 0; j < 3u; j++) {
+            const gn_tnf_t *F = gn_tn(E3[j], &n);
+            ui_power_on();
+            set_engine_of(TSEL, E3[j]);
+            okg &= eqa_count(TSEL) == n + 1u && n <= 10u;
+            for (f = 0; f < n; f++) {
+                uint32_t k, in = 0;
+                gn_generate(TSEL, f);
+                for (k = 0; k < F[f].n; k++)
+                    in |= TSEL->p[P_E0] == F[f].k[k];
+                okg &= in && TSEL->eng_req == E3[j] && gn_fam[trk_index(TSEL)] == f;
+            }
+        }
+        bad += check("B: HIVE RUSSOLO BAYAREA: the generator's families (black keys) draw their kinds", okg);
+    }
     free(p);
     printf("variant_b: %d failed\n", bad);
     return bad != 0;

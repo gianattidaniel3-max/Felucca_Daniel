@@ -48,7 +48,7 @@
 #define FELUCCA_CAL 1            /* Felucca_Daniel: the CALIGULA engine (eng_cal.c, after Tonitor), engine 15; 0 = none */
 #endif
 #if FELUCCA_CAL                  /* engine 15: 13 and 14 stay reserved (engines.c ENG_RESERVED) without SLICE / ADPCM */
-#define NENGINES 16
+#define NENGINES 21              /* (Felucca_Daniel: 16 HIVE 17 RUSSOLO 18 BAYAREA; 19 20 kept for DRUID ANIMA) */
 #else
 #define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
                                                          * numbers */
@@ -62,12 +62,14 @@
 #if FELUCCA_VARIANT_B && !FELUCCA_CAL
 #error "FELUCCA_VARIANT_B needs FELUCCA_CAL (CALIGULA is B's)"
 #endif
-#define FELUCCA_B_ENGS ((1u << 15) | (1u << 8) | (1u << 10))   /* B: CALIGULA GRAIN DRUM (engine indices) */
-#define FELUCCA_B_NENG 3
+#define FELUCCA_B_ENGS ((1u << 15) | (1u << 16) | (1u << 17) | (1u << 18) | (1u << 8) | (1u << 10))   /* B: CALIGULA HIVE
+                                  * RUSSOLO BAYAREA GRAIN DRUM (engine indices) */
+#define FELUCCA_A_ENGS_OFF ((1u << 16) | (1u << 17) | (1u << 18) | (1u << 19) | (1u << 20))   /* A: not B's own */
+#define FELUCCA_B_NENG 6
 #define ENGI_FALLBACK (FELUCCA_VARIANT_B ? 15u : 12u)   /* what a sound of an engine this box does not offer loads as
                                                          * (A: FM6, as a retired DIGITAL sound; B: CALIGULA) */
 #define NENG_SHOWN (FELUCCA_VARIANT_B ? FELUCCA_B_NENG : \
-    (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - (FELUCCA_CAL ? !FELUCCA_SLICE + !FELUCCA_ADPCM : 0)))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+    (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - (FELUCCA_CAL ? !FELUCCA_SLICE + !FELUCCA_ADPCM + 5 : 0)))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

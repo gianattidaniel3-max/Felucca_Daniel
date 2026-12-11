@@ -88,7 +88,7 @@ static const char *const N_ENGNAME[] = {"ANALOG", FELUCCA_FM4 ? "DIGITAL" : "-",
 #if !FELUCCA_ADPCM
                                              "-",
 #endif
-                                             "CALIG",
+                                             "CALIG", "HIVE", "RUSSO", "BAYAR", "-", "-",
 #endif
 };
 
