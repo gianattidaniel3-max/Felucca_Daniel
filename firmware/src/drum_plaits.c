@@ -660,7 +660,7 @@ static const uint16_t PL_GUARD[PLM_N] = {FS * 3 / 10, FS / 20, FS / 20, FS / 10,
 #define PL_GAIN 23000                                    /* Q15 of a reference 1.0 into DRUM's chain (the model kits' level) */
 
 /* the hit: the lane's design, the knobs (p: the part's parameters), the GM note's semitones, the velocity 0..127 */
-static void pl_start(pl_lane_t *L, uint32_t role, const int16_t *p, int32_t st, int32_t vel)
+static __attribute__((noinline)) void pl_start(pl_lane_t *L, uint32_t role, const int16_t *p, int32_t st, int32_t vel)
 {
     const pl_design_t *d = &PL_KIT[(role - PL_ROLE0) >> 3][role & 7u];
     int32_t note = d->note + st + (((p[P_E1] - 64) * 3 + 8) >> 4);
@@ -682,8 +682,9 @@ static void pl_start(pl_lane_t *L, uint32_t role, const int16_t *p, int32_t st, 
     }
 }
 
-/* n samples (Q15 into DRUM's chain); 0 when the drum has ended */
-static int pl_run(pl_lane_t *L, int32_t *y, uint32_t n, int choke)
+/* n samples (Q15 into DRUM's chain); 0 when the drum has ended. Out of line: drum_render's own loops stay as they were
+ * (tests/target_budget.py) */
+static __attribute__((noinline)) int pl_run(pl_lane_t *L, int32_t *y, uint32_t n, int choke)
 {
     uint32_t i;
     int32_t pk = 0;
