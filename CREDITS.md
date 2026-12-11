@@ -8,6 +8,10 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
   Pack (the drum samples, CC0 1.0); the [Fukiai](https://github.com/hugelton/Fukiai) icon
   font ([MIT](LICENSES/MIT-Fukiai.txt)); the ANALOG, LOFI, TRIO, WHEEL, NOISE and PHASE engines
   ([Felucca-Engines](https://github.com/hugelton/Felucca-Engines), [MIT](LICENSES/MIT-Felucca-Engines.txt))
+- **Felucca_Daniel** (this fork, by [gianattidaniel3-max](https://github.com/gianattidaniel3-max)): the SOUND GENERATOR
+  (`firmware/src/gen.c`), whose FM6 families (IMPACT, MALLET, PLUCK, BELL, DRONE, NOISE), their shaping, paths and
+  mutations are ported from [Tonitor](https://github.com/nzimas/tonitor) by [nzimas](https://github.com/nzimas)
+  (GPL-3.0-only); GRAIN's synthesised sources (`tools/gen_samples.py`)
 - Fonts: [Inter Tight](https://github.com/rsms/inter-tight) by The Inter Project Authors, [SIL OFL 1.1](LICENSES/OFL-InterTight.txt);
   the browser emulator's labels: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by The DotGothic16 Project Authors, [SIL OFL 1.1](LICENSES/OFL-DotGothic16.txt)
 - Samples: [Versilian Studios](https://versilian-studios.com/) [VSCO-2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL), CC0 1.0: the SAMPLE sets, also SLICE's PIANO and PIANO HD ([attribution](assets/samples-cc0/ATTRIBUTION.txt))
