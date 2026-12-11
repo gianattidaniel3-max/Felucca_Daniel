@@ -51,7 +51,15 @@ jobs:
           ls ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot
 
       - name: Build
-        run: ./build.sh
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! ./build.sh 2>&1 | tee build.log; then
+            # (the log needs a sign-in; annotations do not: the error lines as annotations)
+            grep -iE "error|undefined|failed|exceeds|headroom|SystemExit" build.log | head -40 | sed 's/^/::error::/'
+            tail -15 build.log | sed 's/^/::error::tail: /'
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
