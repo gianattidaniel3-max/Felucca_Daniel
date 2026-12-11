@@ -209,7 +209,7 @@ CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 # editor's mock, the 1.4 engine-switch hashes) build as upstream does: UPSTREAM before their other flags
 mkdir -p build/gen_cc0
 FELUCCA_GRAIN_SYNTH=0 python3 tools/gen_samples.py build/gen_cc0/felucca_samples.h >/dev/null
-UPSTREAM="-Ibuild/gen_cc0 -DFELUCCA_GRAIN_SYNTH=0 -DFELUCCA_SAMPLE=1 -DFELUCCA_SLICE=1"
+UPSTREAM="-Ibuild/gen_cc0 -DFELUCCA_GRAIN_SYNTH=0 -DFELUCCA_SAMPLE=1 -DFELUCCA_SLICE=1 -DFELUCCA_CAL=0"
 fail=0
 run() { _n="$1"; echo "== $1"; shift; "$@" || { fail=1; echo "RUNFAIL: $_n"; }; }
 

@@ -17,33 +17,8 @@
  * EXPERIMENTAL and its mutations (VAR); KICK SNARE HAT are Felucca_Daniel's. ANALOG PHYS GRAIN: ranges of their
  * parameters per family (GN_*), the envelope, ENV -> PITCH / FILTER, MONO and the sends with them. */
 
-/* ---------------------------------------------------- random draws --- */
-typedef struct { uint32_t s; } rnd_t;                  /* xorshift32 (as Tonitor's dsp.h) */
-static uint32_t rnd_next(rnd_t *r)
-{
-    uint32_t x = r->s ? r->s : 0x9E3779B9u;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    r->s = x;
-    return x;
-}
-static void rnd_seed(rnd_t *r, uint32_t seed)
-{
-    uint32_t i;
-    r->s = seed * 2654435761u + 0x6A09E667u;
-    if (!r->s)
-        r->s = 1;
-    for (i = 0; i < 4u; i++)
-        rnd_next(r);
-}
-static int32_t rnd_q15(rnd_t *r) { return (int32_t)(rnd_next(r) >> 17); }
-static int32_t rnd_below(rnd_t *r, int32_t n) { return n <= 1 ? 0 : (int32_t)(((uint64_t)rnd_next(r) * (uint32_t)n) >> 32); }
-static int rnd_chance(rnd_t *r, int32_t p_pct) { return rnd_below(r, 1000) < p_pct * 10; }
-static int32_t rnd_in(rnd_t *r, int32_t a, int32_t b) { return a + (int32_t)(((int64_t)(b - a) * rnd_q15(r)) >> 15); }
-static int32_t clampi(int32_t x, int32_t lo, int32_t hi) { return x < lo ? lo : x > hi ? hi : x; }
+#include "gn_rnd.h"                                     /* rnd_t and its draws, clampi, PATH_* */
 
-enum { PATH_OPEN, PATH_AMBIENT, PATH_EXP, PATH_N };
 static const char *const GN_PATH_NAME[PATH_N] = {"OPEN", "AMBIENT", "EXPERIMENTAL"};
 static const char *const GN_PATH_ABBR[PATH_N] = {"OP", "AM", "EX"};   /* (a cell holds 2 characters) */
 
@@ -671,19 +646,42 @@ static uint8_t gn_fam[NTRK] = {0xFF, 0xFF, 0xFF, 0xFF};   /* the family of the t
 static uint8_t gn_eng[NTRK];                           /* the engine it was drawn on */
 static uint32_t gn_count;
 
+#if FELUCCA_CAL
+/* CALIGULA: its families are Tonitor's ten species (eng_cal.c); a draw is a new seed of one, on the track's path; no
+ * VAR (a species' key again draws another) */
+static const char *const CAL_ABBR[CS_N] = {"SP", "TH", "HV", "CR", "VL", "RS", "LT", "UN", "WR", "MO"};
+static const char *const CAL_FNAME[CS_N] = {"SPORE", "THORN", "HIVE", "CARRION", "VEIL", "RUST", "LITANY", "UNDERTOW",
+                                            "WIRE", "MOTH"};
+#define GN_IS_CAL(e) ((e) == ENGI_CAL)
+#else
+#define GN_IS_CAL(e) 0
+#endif
 static uint32_t gn_nfam(uint32_t e)
 {
     const gn_set_t *s = gn_set(e);
+#if FELUCCA_CAL
+    if (GN_IS_CAL(e))
+        return CS_N;
+#endif
     return e == ENGI_FM6 ? FMF_N : s ? s->n : 0u;
 }
+static uint32_t gn_has_var(uint32_t e) { return !GN_IS_CAL(e); }
 static const char *gn_fam_abbr(uint32_t e, uint32_t f)
 {
     const gn_set_t *s = gn_set(e);
+#if FELUCCA_CAL
+    if (GN_IS_CAL(e))
+        return CAL_ABBR[f % CS_N];
+#endif
     return e == ENGI_FM6 ? FMF_ABBR[f % FMF_N] : s && f < s->n ? s->f[f].abbr : "-";
 }
 static const char *gn_fam_name(uint32_t e, uint32_t f)
 {
     const gn_set_t *s = gn_set(e);
+#if FELUCCA_CAL
+    if (GN_IS_CAL(e))
+        return CAL_FNAME[f % CS_N];
+#endif
     return e == ENGI_FM6 ? FMF_NAME[f % FMF_N] : s && f < s->n ? s->f[f].name : "-";
 }
 static void gn_rnd(rnd_t *r)
@@ -741,6 +739,21 @@ static void gn_generate(track_t *t, uint32_t f)
     for (i = 0; i < P_E0; i++)                         /* the rest of the sound to its defaults, as a preset */
         if (!param_kept(i))
             t->p[i] = TP[i].def;
+#if FELUCCA_CAL
+    if (GN_IS_CAL(e)) {                                /* a species, a new seed, the track's path, the macros at 0 */
+        uint32_t seed = (uint32_t)rnd_below(&r, 128 * 128);
+        t->p[P_E0] = (int16_t)f;
+        t->p[P_E1] = (int16_t)(seed >> 7);
+        t->p[P_E2] = (int16_t)(seed & 127u);
+        t->p[P_E3] = (int16_t)path;
+        for (i = 4; i < 8u; i++)
+            t->p[P_E0 + i] = 0;
+        t->p[P_VOICE] = V_LEGATO;
+        t->p[P_CHOR] = 10;
+        t->p[P_DLY] = (int16_t)rnd_in(&r, 10, 30);
+        t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? rnd_in(&r, 55, 85) : rnd_in(&r, 30, 60));
+    } else
+#endif
     if (e == ENGI_FM6) {
         uint8_t p[FP_SIZE + 1u];
         int perc = f <= FMF_HAT;
@@ -795,7 +808,7 @@ static void gn_vary(track_t *t)
     const gn_set_t *s = gn_set(e);
     const gn_fam_t *F = s && gn_fam[tr] < s->n && gn_eng[tr] == e ? &s->f[gn_fam[tr]] : 0;
     rnd_t r;
-    if (!gn_nfam(e))
+    if (!gn_nfam(e) || !gn_has_var(e))
         return;
     gn_rnd(&r);
     edit_undo_take(t, 0, UNDO_SOUND);

@@ -5105,7 +5105,8 @@ static int test_fm6_charts(void)
 static int test_fm4_retired(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i, k, e, total, seen = 0, all = ((1u << NENGINES) - 1u) & ~(1u << ENGI_DIGITAL) & ~(FELUCCA_SAMPLE ? 0u : 1u << ENGI_SAMPLE);
+    uint32_t i, k, e, total, seen = 0, all = ((1u << NENGINES) - 1u) & ~(1u << ENGI_DIGITAL) & ~(FELUCCA_SAMPLE ? 0u : 1u << ENGI_SAMPLE) &
+                                ~(FELUCCA_CAL && !FELUCCA_SLICE ? 1u << 13 : 0u) & ~(FELUCCA_CAL && !FELUCCA_ADPCM ? 1u << ENGI_ADPCM : 0u);
     int16_t p[P_COUNT];
     uint8_t v[FP_SIZE + 1u];
     ui_power_on();
@@ -5117,7 +5118,7 @@ static int test_fm4_retired(void)
         if (e < NENGINES)
             seen |= 1u << e;
     }
-    bad += check("PRESETS: the list holds every engine's presets but DIGITAL's", seen == all && NENG_SHOWN == NENGINES - 1u - !FELUCCA_SAMPLE);
+    bad += check("PRESETS: the list holds every engine's presets but DIGITAL's", seen == all && NENG_SHOWN == (uint32_t)__builtin_popcount(all));
     go_page(GR_BROWSE);
     set_engine_of(TSEL, 0);
     for (i = 0, seen = 0; i < NENG_SHOWN; i++) {
@@ -5133,6 +5134,9 @@ static int test_fm4_retired(void)
                                             "SAMPLE",
 #endif
                                             "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS", "NOISE",
+#if FELUCCA_CAL
+                                            "CALIG",
+#endif
 #if FELUCCA_SLICE
                                             "SLICE",
 #endif
@@ -9796,7 +9800,7 @@ static int test_edit_quick_actions(void)
     for (i = 0; i < NENGINES; i++) {
         trk[0].eng_req = (uint8_t)i;
         n = eqa_count(&trk[0]);
-        ok &= i == ENGI_DRUM ? n == NLANE : gn_nfam(i) ? n == gn_nfam(i) + 2u : n == 0u;   /* (Felucca_Daniel: */
+        ok &= i == ENGI_DRUM ? n == NLANE : gn_nfam(i) ? n == gn_nfam(i) + 1u + gn_has_var(i) : n == 0u;   /* (Felucca_Daniel: */
         ok &= !eqa_of(&trk[0], i == ENGI_DRUM ? NLANE : n);                                  /* gen.c's keys) */
     }
     ui_power_on();
@@ -10034,6 +10038,52 @@ static int test_sound_generator(void)
     bad += check("generator: every family of FM6 ANALOG PHYS GRAIN: message, engine kept, values in range, one undo; PTH", ok);
     bad += check("generator: every family's sound plays (a held note, then released)", sounded);
     bad += check("generator: VAR changes the sound (FM6: its patch), one undo copy a press", varied);
+#if FELUCCA_CAL
+    {   /* CALIGULA: its ten species on the black keys, then PTH (no VAR); each draw a species, a seed, the path, the
+         * macros at 0; every species sounds while a key is held and falls silent after */
+        uint32_t f2, b2, i2;
+        int okc = 1, snd = 1, quiet = 1;
+        ui_power_on();
+        track_select(0); go_home(); frame();
+        select_engine(ENGI_CAL); frame();
+        okc &= eqa_count(TSEL) == CS_N + 1u && str_eq(eqa_gn_name(TSEL, CS_N), "OP");
+        btn_down(B_EDIT); frames(500);
+        for (f2 = 0; f2 < CS_N; f2++) {
+            double en = 0, tail = 0;
+            undo.trk = 0;
+            key_down(black(f2)); frame(); key_up(black(f2)); frame();
+            okc &= TSEL->eng_req == ENGI_CAL && TSEL->p[P_E0] == (int16_t)f2 && undo.trk == 1u && msg_is(gn_fam_name(ENGI_CAL, f2)) &&
+                   TSEL->p[P_E4] == 0 && TSEL->p[P_E7] == 0;
+            memset(TSEL->v, 0, sizeof TSEL->v);
+            engine_block(TSEL);
+            trk_note_on(TSEL, 48, 110);
+            for (b2 = 0; b2 < 4000u; b2++) {                /* ~3 s held, then let go: ~6 s to ring out */
+                if (b2 == 4000u - 1u)
+                    trk_note_off(TSEL, 48);
+                track_render(TSEL, o, CTL);
+                for (i2 = 0; i2 < CTL; i2++)
+                    en += (double)o[i2] * o[i2];
+            }
+            for (b2 = 0; b2 < 16000u; b2++) {
+                track_render(TSEL, o, CTL);
+                if (b2 >= 15000u)
+                    for (i2 = 0; i2 < CTL; i2++)
+                        tail += (double)o[i2] * o[i2];
+            }
+            if (getenv("GNDBG")) printf("cal f%u %s energy %.3g tail %.3g\n", f2, gn_fam_name(ENGI_CAL, f2), en, tail);
+            snd &= en > 1e6;
+            quiet &= tail < 1e8;                          /* (under -50 dBFS: the longest releases, 9 s, still breathe) */
+        }
+        key_down(black(CS_N)); frame(); key_up(black(CS_N)); frame();
+        okc &= gn_path[0] == PATH_AMBIENT;
+        key_down(black(CS_N + 1u)); frame(); key_up(black(CS_N + 1u)); frame();   /* (no key: nothing) */
+        okc &= gn_path[0] == PATH_AMBIENT;
+        btn_up(B_EDIT); frame();
+        ui_power_on();
+        bad += check("generator: CALIGULA's ten species and PTH (no VAR): species, seed, path, macros at 0, one undo", okc);
+        bad += check("CALIGULA: every species sounds while a key is held, and rings out to silence after", snd && quiet);
+    }
+#endif
     return bad;
 }
 

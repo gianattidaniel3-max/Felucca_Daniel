@@ -37,6 +37,8 @@ static const char *const PRESET_CAT[16] = {
     "DD",                        /* 13 SLICE: CHOP, STUTTER */
     "LLBBKKPD",                  /* 14 ADPCM: SQUARE LEAD, PULSE LEAD, SAW BASS, SUB BASS, SOFT SINE, ORGAN, ECHO PAD,
                                   * NOISE HAT */
+    "PFFPPFPPFF",                /* 15 CALIGULA (Felucca_Daniel): SPORE, THORN, HIVE, CARRION, VEIL, RUST, LITANY,
+                                  * UNDERTOW, WIRE, MOTH */
 };
 static uint32_t preset_cat(uint32_t e, uint32_t k)    /* factory preset k of engine e */
 {

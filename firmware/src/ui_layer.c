@@ -579,16 +579,16 @@ static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA
 static const char *eqa_gn_name(const track_t *t, uint32_t a)
 {
     uint32_t e = t->eng_req % NENGINES, n = gn_nfam(e);
-    return a < n ? gn_fam_abbr(e, a) : a == n ? "VR" : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
+    return a < n ? gn_fam_abbr(e, a) : a == n && gn_has_var(e) ? "VR" : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
 }
 static void eqa_gn_act(track_t *t, uint32_t a, uint32_t down)
 {
-    uint32_t n = gn_nfam(t->eng_req % NENGINES);
+    uint32_t e = t->eng_req % NENGINES, n = gn_nfam(e);
     if (!down)
         return;
     if (a < n)
         gn_generate(t, a);
-    else if (a == n)
+    else if (a == n && gn_has_var(e))
         gn_vary(t);
     else
         gn_path_next(t);
@@ -596,7 +596,7 @@ static void eqa_gn_act(track_t *t, uint32_t a, uint32_t down)
 static uint32_t eqa_gn_on(const track_t *t, uint32_t a)
 {
     uint32_t tr = trk_index(t) % NTRK, e = t->eng_req % NENGINES, n = gn_nfam(e);
-    return a < n ? gn_fam[tr] == a && gn_eng[tr] == e : a == n ? 0u : gn_path[tr] != PATH_OPEN;
+    return a < n ? gn_fam[tr] == a && gn_eng[tr] == e : a == n && gn_has_var(e) ? 0u : gn_path[tr] != PATH_OPEN;
 }
 #define EQA_GN(a) {LK_SET, EQ_SHOW_SEL, a, eqa_gn_name, eqa_gn_act, eqa_gn_on}
 static const eqa_t EQA_GN11[11] = {EQA_GN(0), EQA_GN(1), EQA_GN(2), EQA_GN(3), EQA_GN(4), EQA_GN(5), EQA_GN(6),
@@ -607,6 +607,9 @@ static const eqa_set_t EQA[] = {
     {0, NELEM(GN_ANALOG) + 2u, EQA_GN11},
     {9, NELEM(GN_PHYS) + 2u, EQA_GN11},
     {8, NELEM(GN_GRAIN) + 2u, EQA_GN11},
+#if FELUCCA_CAL
+    {ENGI_CAL, CS_N + 1u, EQA_GN11},                   /* (the ten species and PTH: no VAR) */
+#endif
 };
 typedef char eqa_gn_fits[FMF_N <= GN_MAXF && NELEM(GN_ANALOG) <= GN_MAXF && NELEM(GN_PHYS) <= GN_MAXF &&
                          NELEM(GN_GRAIN) <= GN_MAXF ? 1 : -1];

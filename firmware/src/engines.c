@@ -44,6 +44,25 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #if FELUCCA_SLICE
 #include "eng_slice.c"
 #endif
+#if FELUCCA_CAL
+#include "eng_cal.c"             /* CALIGULA: an organism, after Tonitor (eng_cal.c, GPL-3.0-only) */
+/* engines 13 / 14 when SLICE / ADPCM are not built (FELUCCA_CAL makes CALIGULA 15): silent, never offered (eng_ok) */
+static void eng_reserved_note_on(track_t *t, voice_t *v) { (void)t; (void)v; }
+static void eng_reserved_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    (void)t; (void)v; (void)out; (void)n; (void)m;
+}
+static const engine_t ENG_RESERVED = {
+    .name = "-",
+    .page_title = {"-", "-"},
+    .edit = {{"-", F_INT, 0, 127, 0, 0, 0}, {"-", F_INT, 0, 127, 0, 0, 0}, {"-", F_INT, 0, 127, 0, 0, 0},
+             {"-", F_INT, 0, 127, 0, 0, 0}, {"-", F_INT, 0, 127, 0, 0, 0}, {"-", F_INT, 0, 127, 0, 0, 0},
+             {"-", F_INT, 0, 127, 0, 0, 0}, {"-", F_INT, 0, 127, 0, 0, 0}},
+    .note_on = eng_reserved_note_on,
+    .render = eng_reserved_render,
+    .knob = {P_E0, P_E1, P_E2, P_E3},
+};
+#endif
 #if FELUCCA_ADPCM
 #include "eng_adpcm.c"           /* ADPCM: BRR waves and an FIR echo, its DSP ported from snes_spc (adpcm_dsp.c, LGPL-2.1+) */
 #endif
@@ -69,9 +88,16 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
     &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
+#elif FELUCCA_CAL
+    &ENG_RESERVED,               /* 13: SLICE's number, kept */
 #endif
 #if FELUCCA_ADPCM
     &ENG_ADPCM,                  /* 14 (ENGI_ADPCM; FELUCCA_ADPCM=0 builds without it) */
+#elif FELUCCA_CAL
+    &ENG_RESERVED,               /* 14: ADPCM's number, kept */
+#endif
+#if FELUCCA_CAL
+    &ENG_CAL,                    /* 15 (ENGI_CAL: Felucca_Daniel's CALIGULA) */
 #endif
 };
 
@@ -133,6 +159,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
     5, 6, 7, 8, 9,               /* VOICE TRIO WHEEL GRAIN PHYS */
     11,                          /* NOISE */
+#if FELUCCA_CAL
+    15,                          /* CALIGULA (Felucca_Daniel) */
+#endif
 #if FELUCCA_SLICE
     13,                          /* SLICE */
 #endif
@@ -146,7 +175,8 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
  * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
 static int eng_ok(uint32_t e)
 {
-    return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SAMPLE || e != ENGI_SAMPLE);
+    return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL) && (FELUCCA_SAMPLE || e != ENGI_SAMPLE) &&
+           (FELUCCA_SLICE || e != 13u) && (FELUCCA_ADPCM || e != ENGI_ADPCM);
 }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)

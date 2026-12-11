@@ -44,11 +44,18 @@
 #if FELUCCA_ADPCM && !FELUCCA_SLICE
 #error "FELUCCA_ADPCM needs FELUCCA_SLICE (ADPCM is engine 14, after SLICE)"
 #endif
+#ifndef FELUCCA_CAL
+#define FELUCCA_CAL 1            /* Felucca_Daniel: the CALIGULA engine (eng_cal.c, after Tonitor), engine 15; 0 = none */
+#endif
+#if FELUCCA_CAL                  /* engine 15: 13 and 14 stay reserved (engines.c ENG_RESERVED) without SLICE / ADPCM */
+#define NENGINES 16
+#else
 #define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
                                                          * numbers */
+#endif
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - (FELUCCA_CAL ? !FELUCCA_SLICE + !FELUCCA_ADPCM : 0))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

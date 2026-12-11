@@ -11,7 +11,9 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
 - **Felucca_Daniel** (this fork, by [gianattidaniel3-max](https://github.com/gianattidaniel3-max)): the SOUND GENERATOR
   (`firmware/src/gen.c`), whose FM6 families (IMPACT, MALLET, PLUCK, BELL, DRONE, NOISE), their shaping, paths and
   mutations are ported from [Tonitor](https://github.com/nzimas/tonitor) by [nzimas](https://github.com/nzimas)
-  (GPL-3.0-only); GRAIN's synthesised sources (`tools/gen_samples.py`)
+  (GPL-3.0-only); GRAIN's synthesised sources (`tools/gen_samples.py`); the CALIGULA engine (`firmware/src/eng_cal.c`),
+  ported from Tonitor's, itself after SOMA's LYRA-8 as Mike Moreno's [LIRA-8](https://github.com/MikeMorenoDSP/LIRA-8)
+  emulates it (BSD 3-clause)
 - Fonts: [Inter Tight](https://github.com/rsms/inter-tight) by The Inter Project Authors, [SIL OFL 1.1](LICENSES/OFL-InterTight.txt);
   the browser emulator's labels: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by The DotGothic16 Project Authors, [SIL OFL 1.1](LICENSES/OFL-DotGothic16.txt)
 - Samples: [Versilian Studios](https://versilian-studios.com/) [VSCO-2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL), CC0 1.0: the SAMPLE sets, also SLICE's PIANO and PIANO HD ([attribution](assets/samples-cc0/ATTRIBUTION.txt))
