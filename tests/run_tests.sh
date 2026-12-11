@@ -453,7 +453,7 @@ if [ -f build/gen/felucca_tables.h ]; then
     $CC -O2 -w -DFELUCCA_SLICE=1 -Ibuild/gen -Ifirmware/src -o "$OUT/union_test" tests/union_test.c -lm
     run "engine memory (1.5): every switch between the engines with per-part state sounds as in 1.4 (720 sequences)" \
         "$OUT/union_test" tests/union_golden.txt
-    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/descdump" tests/descdump.c -lm
+    $CC -w -DFELUCCA_SLICE=1 -DFELUCCA_SAMPLE=1 -Ibuild/gen -Ifirmware/src -o "$OUT/descdump" tests/descdump.c -lm   # (the web editor's mock lists SAMPLE and SLICE)
     echo "== parameter and engine tables as JSON (for the editor mock test)"
     "$OUT/descdump" > "$OUT/desc.json" || fail=1
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/phys_test" tests/phys_test.c -lm
