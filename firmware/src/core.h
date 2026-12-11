@@ -55,7 +55,19 @@
 #endif
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - (FELUCCA_CAL ? !FELUCCA_SLICE + !FELUCCA_ADPCM : 0))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#ifndef FELUCCA_VARIANT_B
+#define FELUCCA_VARIANT_B 0      /* Felucca_Daniel: 0 = box A (every engine), 1 = box B (drones, textures, odd percussion:
+                                  * only FELUCCA_B_ENGS can be picked; engines.c ENGINE_ORDER) */
+#endif
+#if FELUCCA_VARIANT_B && !FELUCCA_CAL
+#error "FELUCCA_VARIANT_B needs FELUCCA_CAL (CALIGULA is B's)"
+#endif
+#define FELUCCA_B_ENGS ((1u << 15) | (1u << 8) | (1u << 10))   /* B: CALIGULA GRAIN DRUM (engine indices) */
+#define FELUCCA_B_NENG 3
+#define ENGI_FALLBACK (FELUCCA_VARIANT_B ? 15u : 12u)   /* what a sound of an engine this box does not offer loads as
+                                                         * (A: FM6, as a retired DIGITAL sound; B: CALIGULA) */
+#define NENG_SHOWN (FELUCCA_VARIANT_B ? FELUCCA_B_NENG : \
+    (NENGINES - !FELUCCA_FM4 - !FELUCCA_SAMPLE - (FELUCCA_CAL ? !FELUCCA_SLICE + !FELUCCA_ADPCM : 0)))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

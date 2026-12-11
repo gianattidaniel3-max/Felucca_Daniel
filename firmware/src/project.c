@@ -1085,12 +1085,18 @@ static int project_restore_runtime(const project_t *input)
         track_t *t = &trk[k];
         const proj_trk_t *s = &p->t[k];
         uint32_t e = s->engine;                         /* (< NENGINES: proj_engines_ok) */
+        int foreign = FELUCCA_VARIANT_B && !eng_ok(e);  /* box B: an engine it does not offer: CALIGULA's defaults */
+        if (foreign)
+            e = ENGI_FALLBACK;
         t->eng_req = (uint8_t)e;
         t->user = 0;                                    /* (no user preset slot is saved) */
         for (i = 0; i < P_COUNT; i++) {                 /* every value back inside its range (param_fit) */
             const param_desc_t *d = param_desc_of(e, i);
             t->p[i] = (int16_t)param_fit(d, s->p[i]);
         }
+        if (foreign)
+            for (i = 0; i < 8u; i++)
+                t->p[P_E0 + i] = ENGINES[e]->edit[i].def;
         t->preset = (uint8_t)(ENGINES[e]->npresets ? (s->preset >= PROJ_DEF_KEEP ? 0u : s->preset) % ENGINES[e]->npresets : 0u);
         memcpy(t->step, s->step, sizeof t->step);
         proj_steps(t->step);

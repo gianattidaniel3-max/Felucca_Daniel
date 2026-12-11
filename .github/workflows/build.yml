@@ -61,6 +61,9 @@ jobs:
             exit 1
           fi
 
+      - name: Keep box A's package
+        run: cp build/felucca.fwsc felucca-daniel-A.fwsc
+
       - uses: actions/upload-artifact@v4
         with:
           name: felucca-daniel-${{ github.sha }}
@@ -72,14 +75,26 @@ jobs:
         run: |
           sh tests/run_tests.sh > tests.log 2>&1 || { { grep "RUNFAIL" tests.log; grep -n -E " FAIL$|error:" tests.log | grep -v warning; } | head -9 | while read l; do echo "::error::$l"; done; tail -40 tests.log; exit 1; }
 
+      # box B (Felucca_Daniel): the same sources with FELUCCA_VARIANT_B=1 (after the host tests: they read box A's build)
+      - name: Build box B
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! FELUCCA_VARIANT_B=1 ./build.sh 2>&1 | tee build_b.log; then
+            grep -iE "error|undefined|failed|exceeds|headroom|SystemExit" build_b.log | head -40 | sed 's/^/::error::B: /'
+            tail -15 build_b.log | sed 's/^/::error::B tail: /'
+            exit 1
+          fi
+          cp build/felucca.fwsc felucca-daniel-B.fwsc
+
       # every green build of dev: the package on the "dev-latest" pre-release (a plain download link, no login)
       - name: Publish dev-latest
         if: github.ref == 'refs/heads/dev' && github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/felucca.fwsc felucca-daniel-dev.fwsc
+          cp felucca-daniel-A.fwsc felucca-daniel-dev.fwsc   # (box A, under the name the first installer knows)
           git tag -f dev-latest && git push -f origin dev-latest
           gh release view dev-latest >/dev/null 2>&1 || gh release create dev-latest --prerelease --title "Felucca_Daniel dev (latest green build)" --notes "Built from the dev branch by CI. Not a release."
-          gh release upload dev-latest felucca-daniel-dev.fwsc --clobber
+          gh release upload dev-latest felucca-daniel-dev.fwsc felucca-daniel-A.fwsc felucca-daniel-B.fwsc --clobber
           gh release edit dev-latest --notes "Built from dev at ${GITHUB_SHA::7} by CI. Not a release."

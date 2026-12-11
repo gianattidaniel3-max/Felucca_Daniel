@@ -648,7 +648,7 @@ static uint32_t gn_count;
 #if FELUCCA_CAL
 /* CALIGULA: its families are Tonitor's ten species (eng_cal.c); a draw is a new seed of one, on the track's path; no
  * VAR (a species' key again draws another) */
-static const char *const CAL_ABBR[CS_N] = {"SP", "TH", "HV", "CR", "VL", "RS", "LT", "UN", "WR", "MO"};
+static const char *const CAL_ABBR[CS_N] = {"SP", "TH", "HV", "CR", "VL", "RS", "LT", "UN", "W", "M"};   /* (WIRE MOTH: W M alone, two wide letters spill the 17 px cell) */
 static const char *const CAL_FNAME[CS_N] = {"SPORE", "THORN", "HIVE", "CARRION", "VEIL", "RUST", "LITANY", "UNDERTOW",
                                             "WIRE", "MOTH"};
 #define GN_IS_CAL(e) ((e) == ENGI_CAL)

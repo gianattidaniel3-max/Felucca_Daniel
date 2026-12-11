@@ -10224,6 +10224,7 @@ static int test_ux18(void)
     return bad;
 }
 
+#ifndef UI_TEST_NO_MAIN                             /* (Felucca_Daniel: variant_b_test.c takes the harness) */
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -10324,4 +10325,5 @@ int main(void)
     printf(bad ? "ui: %d FAILED\n" : "ui: all passed\n", bad);
     return bad ? 1 : 0;
 }
+#endif
 #endif

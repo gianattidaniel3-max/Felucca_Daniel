@@ -369,6 +369,12 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "UI renders: layout lint (every screen and palette, every page, engine and column value), GREY gray, MONO neutral, alignment by ink (1 px fails), draw cost, LARGE one value size per knob (#251)" \
         "$OUT/ui_render" build/ui_new build/ui_slot
     if python3 -c "import PIL" 2>/dev/null; then python3 tests/ui_render.py build/ui_new build/ui_slot; fi
+    # Felucca_Daniel: box B (FELUCCA_VARIANT_B=1): its engines, power-on parts, A's sounds coming in; its screens linted
+    $CC -O1 -w -DFELUCCA_VARIANT_B=1 -Ibuild/gen -Ifirmware/src -o "$OUT/variant_b_test" tests/variant_b_test.c -lm
+    run "box B: CALIGULA GRAIN DRUM only, power-on parts, A's engines load as CALIGULA, every part sounds" "$OUT/variant_b_test"
+    $CC -O1 -w -DFELUCCA_VARIANT_B=1 "-DFELUCCA_VERSION=\"$FV\"" -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/ui_render_b" tests/ui_render.c -lm
+    mkdir -p build/ui_b/ppm build/ui_b_slot
+    run "box B: UI renders, layout lint" "$OUT/ui_render_b" build/ui_b build/ui_b_slot
     $CC -w -DFELUCCA_FM4=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_fm4" tests/ui_test.c -lm
     run "UI built with FELUCCA_FM4=1 (DIGITAL, kept in the tree): its OP pages, EDIT cycle, algorithm charts" "$OUT/ui_test_fm4"
     $CC -w $UPSTREAM -DFELUCCA_ADPCM=1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_adpcm" tests/ui_test.c -lm
