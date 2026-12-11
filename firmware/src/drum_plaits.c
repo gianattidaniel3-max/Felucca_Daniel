@@ -698,10 +698,11 @@ static int pl_run(pl_lane_t *L, int32_t *y, uint32_t n, int choke)
         }
         pk = qmax(pk, qabs(q));
         x = clamp((int32_t)(((int64_t)q * PL_GAIN + (1 << 23)) >> 24), -4 * 32768, 4 * 32768);
-        if (L->t + i >= LIFE_A)
-            x = L->t + i >= LIFE_B ? 0 : (int32_t)((int64_t)x * (int32_t)(LIFE_B - (L->t + i)) / (int32_t)(LIFE_B - LIFE_A));
+        if (L->t + i >= LIFE_A)                          /* (no 64-bit divide: the link has no __divdi3) */
+            x = L->t + i >= LIFE_B ? 0 : (int32_t)(((int64_t)x * (int32_t)((LIFE_B - (L->t + i)) * 32768u /
+                                                                            (LIFE_B - LIFE_A))) >> 15);
         if (choke)
-            x = (int32_t)((int64_t)x * (int32_t)(n - i) / (int32_t)n);
+            x = x * (int32_t)(n - i) / (int32_t)n;       /* (|x| <= 2^17, n <= CTL: 32 bits) */
         y[i] = x;
     }
     L->t += n;
