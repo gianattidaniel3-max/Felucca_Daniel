@@ -579,7 +579,7 @@ static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA
 static const char *eqa_gn_name(const track_t *t, uint32_t a)
 {
     uint32_t e = t->eng_req % NENGINES, n = gn_nfam(e);
-    return a < n ? gn_fam_abbr(e, a) : a == n ? "VAR" : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
+    return a < n ? gn_fam_abbr(e, a) : a == n ? "VR" : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
 }
 static void eqa_gn_act(track_t *t, uint32_t a, uint32_t down)
 {
