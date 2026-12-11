@@ -9800,11 +9800,11 @@ static int test_edit_quick_actions(void)
     for (i = 0; i < NENGINES; i++) {
         trk[0].eng_req = (uint8_t)i;
         n = eqa_count(&trk[0]);
-        ok &= i == ENGI_DRUM ? n == NLANE : gn_nfam(i) ? n == gn_nfam(i) + 1u + gn_has_var(i) : n == 0u;   /* (Felucca_Daniel: */
-        ok &= !eqa_of(&trk[0], i == ENGI_DRUM ? NLANE : n);                                  /* gen.c's keys) */
+        ok &= i == ENGI_DRUM ? n == EQA_DRUM_N : gn_nfam(i) ? n == gn_nfam(i) + 1u + gn_has_var(i) : n == 0u;   /* (Felucca_Daniel: */
+        ok &= !eqa_of(&trk[0], n);                                                        /* gen.c's keys) */
     }
     ui_power_on();
-    bad += check("1.4.1 EDIT quick actions: DRUM 8 (black keys 1..8), the generator's engines theirs, the rest none", ok);
+    bad += check("1.4.1 EDIT quick actions: DRUM 8 lanes + CL PL PTH (black keys 1..11), the generator's engines theirs, the rest none", ok);
 
     /* DRUM (T4): EDIT held, a black key toggles its lane's mute (SET, latched); LEDs lit = sounding, dark = muted */
     ui_power_on();
@@ -10085,6 +10085,59 @@ static int test_sound_generator(void)
         bad += check("CALIGULA: every species sounds while a key is held, and rings out to silence after", snd && quiet);
     }
 #endif
+    {   /* Felucca_Daniel: DRUM's whole-kit draws (black keys 9..11: CL PL PTH): CL a classic kit, PL a PL kit, each a
+         * sound load with one undo (SAVE held puts it back), the same key again another; every PL kit's 8 lanes sound */
+        int okd = 1, pls = 1, diff = 0;
+        uint32_t c, rep, l2, b3, i3;
+        static const uint8_t NOTE[NLANE] = {36, 38, 39, 42, 46, 45, 37, 56};
+        int16_t last[8] = {0};
+        ui_power_on();
+        track_select(3); go_home(); frame();
+        okd &= TSEL->eng_req == ENGI_DRUM && eqa_count(TSEL) == NLANE + 3u && str_eq(eqa_dk_name(TSEL, 0), "CL") &&
+               str_eq(eqa_dk_name(TSEL, 1), "PL") && str_eq(eqa_dk_name(TSEL, 2), "OP");
+        btn_down(B_EDIT); frames(500);
+        for (c = 0; c < 2u; c++)
+            for (rep = 0; rep < 6u; rep++) {
+                int32_t kit;
+                undo.trk = 0;
+                key_down(black(NLANE + c)); frame(); key_up(black(NLANE + c)); frame();
+                kit = TSEL->p[P_E0];
+                okd &= TSEL->eng_req == ENGI_DRUM && undo.trk == 4u && ui.layer == LAYER_EDIT && gn_fam[3] == c &&
+                       (c == 0u ? kit <= DK_PERC && (kit < DK_HAND || kit > DK_HCYM) : kit >= DK_PLA && kit <= DK_PLX);
+                for (i3 = 0; i3 < 8u; i3++) {
+                    okd &= TSEL->p[P_E0 + i3] >= ENG_DRUM.edit[i3].min && TSEL->p[P_E0 + i3] <= ENG_DRUM.edit[i3].max;
+                    diff += TSEL->p[P_E0 + i3] != last[i3];
+                    last[i3] = TSEL->p[P_E0 + i3];
+                }
+            }
+        key_down(black(NLANE + 2u)); frame(); key_up(black(NLANE + 2u)); frame();
+        okd &= gn_path[3] == PATH_AMBIENT && str_eq(eqa_dk_name(TSEL, 2), "AM");
+        for (l2 = 0; l2 < NLANE; l2++)                  /* the mutes still on keys 1..8 */
+            okd &= eqa_of(TSEL, l2)->act == eqa_drum_mute;
+        btn_up(B_EDIT); frame();
+        for (c = DK_PLA; c <= DK_PLX; c++)              /* every PL kit's lanes sound, each alone */
+            for (l2 = 0; l2 < NLANE; l2++) {
+                double en = 0;
+                memset(TSEL->v, 0, sizeof TSEL->v);
+                memset(ENG_MEM(3), 0, sizeof(drum_lane_t) * DV_NLANE);
+                TSEL->p[P_E0] = (int16_t)c;
+                TSEL->p[P_E1] = TSEL->p[P_E2] = TSEL->p[P_E3] = TSEL->p[P_E4] = 64;
+                TSEL->p[P_LN0 + l2] = 127;
+                drum_mute[3] = 0;
+                trk_note_on(TSEL, NOTE[l2], 110);
+                for (b3 = 0; b3 < 400u; b3++) {
+                    track_render(TSEL, o, CTL);
+                    for (i3 = 0; i3 < CTL; i3++)
+                        en += (double)o[i3] * o[i3];
+                }
+                trk_note_off(TSEL, NOTE[l2]);
+                if (getenv("GNDBG")) printf("pl kit %u lane %u energy %.3g\n", c, l2, en);
+                pls &= en > 1e6;
+            }
+        ui_power_on();
+        bad += check("generator: DRUM CL / PL draw a whole kit (one undo each, again: another), PTH, the mutes on 1..8", okd && diff > 6);
+        bad += check("DRUM PL-A PL-B PL-X: every lane sounds", pls);
+    }
     return bad;
 }
 

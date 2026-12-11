@@ -853,3 +853,56 @@ static void gn_path_next(track_t *t)
     gn_path[tr] = (uint8_t)((gn_path[tr] + 1u) % PATH_N);
     ui_say("PATH ", GN_PATH_NAME[gn_path[tr]]);
 }
+
+/* ------------------------------------------- DRUM: the whole kit drawn --- */
+/* Felucca_Daniel (11/12/2026): DRUM's EDIT black keys 9..11 (after the lane mutes): CL a classic kit (STD 80 10 66 55 77
+ * DEEP TIGHT PERC), PL a Plaits kit (PL-A PL-B PL-X: eng_drum.c, drum_plaits.c), PTH the track's path. The kit's knobs
+ * (TUNE TONE DECY SNAP ACC KICK DRV), the 8 lane levels and the sends are drawn on the path: OPEN near the design,
+ * AMBIENT longer and wetter, EXPERIMENTAL anywhere, driven, lanes dropped low. A sound load (SAVE held: undo); the
+ * key again draws another kit. One draw for the kit, not per lane: nothing per voice to store or run */
+enum { GND_CL, GND_PL, GND_N };
+static const char *const GND_ABBR[GND_N] = {"CL", "PL"};
+static const uint8_t GND_CL_KITS[9] = {DK_STD, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC};
+static const uint8_t GND_PL_KITS[PL_NKIT] = {DK_PLA, DK_PLB, DK_PLX};
+
+static void gn_drum(track_t *t, uint32_t c)
+{
+    uint32_t tr = trk_index(t) % NTRK, path = gn_path[tr] % PATH_N, i, kit;
+    int32_t lo, hi;
+    tnr_t r;
+    if (c >= GND_N)
+        return;
+    gn_rnd(&r);
+    kit = c == GND_CL ? GND_CL_KITS[tnr_below(&r, 9)] : GND_PL_KITS[tnr_below(&r, PL_NKIT)];
+    load_begin(t, UNDO_SOUND);
+    panic_req |= (uint8_t)(1u << tr);
+    t->user = 0;
+    if (t == TSEL)
+        sync_reload = 1;
+    for (i = 0; i < P_E0; i++)                         /* the rest of the sound to its defaults, as a preset */
+        if (!param_kept(i))
+            t->p[i] = TP[i].def;
+    lo = path == PATH_EXP ? 8 : path == PATH_AMBIENT ? 40 : 44;
+    hi = path == PATH_EXP ? 120 : 84;
+    t->p[P_E0] = (int16_t)kit;
+    t->p[P_E1] = (int16_t)tnr_in(&r, lo, hi);                                  /* TUNE */
+    t->p[P_E2] = (int16_t)tnr_in(&r, path == PATH_AMBIENT ? 30 : lo, path == PATH_AMBIENT ? 70 : hi);   /* TONE */
+    t->p[P_E3] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 70, 112) : tnr_in(&r, lo, hi));         /* DECY */
+    t->p[P_E4] = (int16_t)tnr_in(&r, lo, hi);                                  /* SNAP */
+    t->p[P_E5] = (int16_t)tnr_in(&r, path == PATH_EXP ? 40 : 70, 127);         /* ACC */
+    t->p[P_E6] = (int16_t)tnr_below(&r, 2);                                    /* KICK (STD) */
+    t->p[P_E7] = (int16_t)(path == PATH_EXP ? tnr_in(&r, 20, 90) : path == PATH_AMBIENT ? 0 : tnr_in(&r, 0, 24));   /* DRV */
+    for (i = 0; i < NLANE; i++) {                      /* the lane levels: near full; EXP drops some low */
+        int32_t v = tnr_in(&r, path == PATH_EXP ? 60 : 92, 127);
+        if (path == PATH_EXP && tnr_chance(&r, 20))
+            v = tnr_in(&r, 0, 50);
+        t->p[P_LN0 + i] = (int16_t)(i == 0u ? tn_clamp(v + 20, 0, 127) : v);   /* (the kick kept up) */
+    }
+    t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 40, 75) : tnr_in(&r, 4, 26));
+    t->p[P_DLY] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 10, 35) : path == PATH_EXP ? tnr_in(&r, 0, 30) : 0);
+    t->p[P_DIST] = (int16_t)(path == PATH_EXP ? tnr_in(&r, 5, 40) : 0);
+    gn_fam[tr] = (uint8_t)c;
+    gn_eng[tr] = (uint8_t)ENGI_DRUM;
+    load_end(t);
+    ui_say("KIT ", N_DRUM_KIT[kit]);
+}

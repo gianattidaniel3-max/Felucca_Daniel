@@ -552,6 +552,7 @@ static void fx_default(void)
  * actions: a table and its row in EQA, and what OCT- puts back in eqa_put_back.
  *   DRUM  1..8 MUTE of the lanes KICK .. BELL (eng_drum.c drum_mute; the cells the kit's names), latched: lit =
  *         sounding, dark = muted (as GLO's track mutes); the cell of a muted lane as a muted track's (KEY)
+ *         9..11 (Felucca_Daniel) CL PL PTH: the whole kit drawn (gen.c gn_drum), a sound load
  *   FM6 ANALOG PHYS GRAIN CALIG (Felucca_Daniel): the SOUND GENERATOR (gen.c): its families, then PTH */
 enum { EQ_SHOW_SEL, EQ_SHOW_MUTE };                /* the cell: on = the selection's fill; on = idle, off = KEY */
 typedef struct {
@@ -572,10 +573,31 @@ static void eqa_drum_mute(track_t *t, uint32_t l, uint32_t down)
 }
 static uint32_t eqa_drum_on(const track_t *t, uint32_t l) { return !((drum_mute[trk_index(t) % NPART] >> l) & 1u); }
 #define EQA_LANE(l) {LK_SET, EQ_SHOW_MUTE, l, drum_lane_abbr, eqa_drum_mute, eqa_drum_on}
-static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA_LANE(3), EQA_LANE(4), EQA_LANE(5),
-    EQA_LANE(6), EQA_LANE(7)};
 /* Felucca_Daniel: the SOUND GENERATOR's keys (gen.c) on the engines with families: the families, then PTH */
 #include "gen.c"
+/* DRUM's 9..11 (Felucca_Daniel): the whole kit drawn (gen.c gn_drum): CL PL, then PTH */
+static const char *eqa_dk_name(const track_t *t, uint32_t a)
+{
+    return a < GND_N ? GND_ABBR[a] : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
+}
+static void eqa_dk_act(track_t *t, uint32_t a, uint32_t down)
+{
+    if (!down)
+        return;
+    if (a < GND_N)
+        gn_drum(t, a);
+    else
+        gn_path_next(t);
+}
+static uint32_t eqa_dk_on(const track_t *t, uint32_t a)
+{
+    uint32_t tr = trk_index(t) % NTRK;
+    return a < GND_N ? gn_fam[tr] == a && gn_eng[tr] == ENGI_DRUM : gn_path[tr] != PATH_OPEN;
+}
+#define EQA_DK(a) {LK_SET, EQ_SHOW_SEL, a, eqa_dk_name, eqa_dk_act, eqa_dk_on}
+#define EQA_DRUM_N (NLANE + GND_N + 1u)
+static const eqa_t EQA_DRUM[EQA_DRUM_N] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA_LANE(3), EQA_LANE(4), EQA_LANE(5),
+    EQA_LANE(6), EQA_LANE(7), EQA_DK(0), EQA_DK(1), EQA_DK(2)};
 static const char *eqa_gn_name(const track_t *t, uint32_t a)
 {
     uint32_t e = t->eng_req % NENGINES, n = gn_nfam(e);
@@ -602,7 +624,7 @@ static uint32_t eqa_gn_on(const track_t *t, uint32_t a)
 static const eqa_t EQA_GN11[11] = {EQA_GN(0), EQA_GN(1), EQA_GN(2), EQA_GN(3), EQA_GN(4), EQA_GN(5), EQA_GN(6),
     EQA_GN(7), EQA_GN(8), EQA_GN(9), EQA_GN(10)};
 static const eqa_set_t EQA[] = {
-    {ENGI_DRUM, NLANE, EQA_DRUM},
+    {ENGI_DRUM, EQA_DRUM_N, EQA_DRUM},                 /* (the lane mutes, CL PL PTH) */
     {ENGI_FM6, FMF_N + 1u, EQA_GN11},                   /* (the families and PTH: no VR) */
     {0, NELEM(GN_ANALOG) + 1u, EQA_GN11},
     {9, NELEM(GN_PHYS) + 1u, EQA_GN11},
@@ -613,7 +635,7 @@ static const eqa_set_t EQA[] = {
 };
 typedef char eqa_gn_fits[FMF_N <= GN_MAXF && NELEM(GN_ANALOG) <= GN_MAXF && NELEM(GN_PHYS) <= GN_MAXF &&
                          NELEM(GN_GRAIN) <= GN_MAXF ? 1 : -1];
-typedef char eqa_fits[NLANE <= 11 ? 1 : -1];       /* (11 black keys) */
+typedef char eqa_fits[EQA_DRUM_N <= 11 ? 1 : -1];       /* (11 black keys) */
 
 static uint32_t eqa_count(const track_t *t)        /* the actions of t's engine (black keys 1..n) */
 {

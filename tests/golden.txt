@@ -89,6 +89,9 @@ drums/kit_77 1e3617b89fd7e2fc
 drums/kit_DEEP 2ea94ee6260bafc8
 drums/kit_TIGHT 76257d66faea703c
 drums/kit_PERC 7fe9f8ae26b89f20
+drums/kit_PL-A 4c34f132d35fead8
+drums/kit_PL-B d4b63c532d893c80
+drums/kit_PL-X baac1383b70c7268
 mode/ANALOG/POLY 37fb068bc75b2f5c
 mode/ANALOG/MONO 4904e99e3020a8b0
 mode/ANALOG/LEGATO 8fff1c8dc8b7ded8

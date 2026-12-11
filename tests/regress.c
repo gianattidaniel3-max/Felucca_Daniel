@@ -1043,7 +1043,7 @@ int main(int argc, char **argv)
             j->pi = (uint8_t)pi;
         }
     add(J_DRUMS, "drums/drum_gm_kit");
-    for (i = 0; i < DV_NKIT; i++) {                 /* the model kits (KIT 80 10 66 55 77) */
+    for (i = 0; i < DV_NKIT + PL_NKIT; i++) {       /* the model kits (KIT 80 10 66 55 77 ..), the PL kits */
         snprintf(name, sizeof name, "drums/kit_%s", N_DRUM_KIT[DK_80 + i]);
         add(J_DRUMS, name)->arg = (uint8_t)(DK_80 + i);
     }
@@ -1114,7 +1114,7 @@ int main(int argc, char **argv)
             j->e = (uint8_t)e;
             j->pi = (uint8_t)pi;
         }
-    for (i = 0; i < DV_NKIT; i++) {                 /* DRUM's model kits: the 8 lanes, as its preset above */
+    for (i = 0; i < DV_NKIT + PL_NKIT; i++) {       /* DRUM's model kits and PL kits: the 8 lanes */
         job_t *j;
         snprintf(name, sizeof name, "cpu/DRUM/kit_%s", N_DRUM_KIT[DK_80 + i]);
         j = add(J_CPU, name);
