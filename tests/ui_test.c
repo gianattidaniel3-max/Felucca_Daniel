@@ -9796,11 +9796,11 @@ static int test_edit_quick_actions(void)
     for (i = 0; i < NENGINES; i++) {
         trk[0].eng_req = (uint8_t)i;
         n = eqa_count(&trk[0]);
-        ok &= i == ENGI_DRUM ? n == NLANE : n == 0u;
-        ok &= !eqa_of(&trk[0], i == ENGI_DRUM ? NLANE : 0u);
+        ok &= i == ENGI_DRUM ? n == NLANE : gn_nfam(i) ? n == gn_nfam(i) + 2u : n == 0u;   /* (Felucca_Daniel: */
+        ok &= !eqa_of(&trk[0], i == ENGI_DRUM ? NLANE : n);                                  /* gen.c's keys) */
     }
     ui_power_on();
-    bad += check("1.4.1 EDIT quick actions: DRUM 8 (black keys 1..8), every other engine none", ok);
+    bad += check("1.4.1 EDIT quick actions: DRUM 8 (black keys 1..8), the generator's engines theirs, the rest none", ok);
 
     /* DRUM (T4): EDIT held, a black key toggles its lane's mute (SET, latched); LEDs lit = sounding, dark = muted */
     ui_power_on();
@@ -9825,10 +9825,10 @@ static int test_edit_quick_actions(void)
 
     /* the white keys as before (an engine pick from DRUM: the sound load clears the mutes) */
     btn_down(B_EDIT); frames(500);
-    key_down(white(0)); frame(); key_up(white(0)); frame();
-    ok = TSEL->eng_req == eng_vis(0) && !drum_mute[3] && eqa_count(TSEL) == 0u;
+    key_down(white(2)); frame(); key_up(white(2)); frame();   /* (Felucca_Daniel: PHASE, an engine with no actions) */
+    ok = TSEL->eng_req == eng_vis(2) && !drum_mute[3] && eqa_count(TSEL) == 0u;
     a = leds_at(0); b2 = leds_at(250);
-    for (i = 0; i < 11u; i++)                         /* (ANALOG: no actions, the black keys dark and inert) */
+    for (i = 0; i < 11u; i++)                         /* (PHASE: no actions, the black keys dark and inert) */
         ok &= !(((a | b2) >> black(i)) & 1u);
     {
         track_t before = *TSEL;
@@ -9844,7 +9844,7 @@ static int test_edit_quick_actions(void)
     oct_back();                                       /* OCT-: DRUM back, the mutes as the layer opened (KICK) */
     btn_up(B_EDIT); frame();
     ok &= TSEL->eng_req == ENGI_DRUM && drum_mute[3] == 1u;
-    bad += check("  a white key loads its engine (the mutes go with the sound); ANALOG's black keys dark, inert; OCT- back", ok);
+    bad += check("  a white key loads its engine (the mutes go with the sound); PHASE's black keys dark, inert; OCT- back", ok);
 
     /* OCT-: the mutes as the layer opened */
     btn_down(B_EDIT); frames(500);
@@ -9961,6 +9961,79 @@ static int test_edit_quick_actions(void)
         bad += check("  HATOP muted mid-ring, unmuted: it sounds on bit for bit as if never muted (a channel mute)", hm == hu);
     }
     ui_power_on();
+    return bad;
+}
+
+/* Felucca_Daniel: the SOUND GENERATOR (gen.c) on the EDIT layer's black keys. Every family of FM6, ANALOG, PHYS and
+ * GRAIN: its message, the engine kept, every P_E value in its range (FM6: SLOT OWN, its patch "GEN <family>"), one
+ * undo copy, a note that sounds and ends; VAR changes the sound (within a few presses) and takes a copy; PTH turns
+ * the path and lights its key */
+static int test_sound_generator(void)
+{
+    static const uint8_t ENG[4] = {ENGI_FM6, 0, 9, 8};
+    int bad = 0, ok = 1, sounded = 1, varied = 1;
+    uint32_t k, f, i, n, b;
+    int32_t o[CTL];
+    for (k = 0; k < 4u; k++) {
+        uint32_t e = ENG[k];
+        ui_power_on();
+        track_select(0); go_home(); frame();
+        select_engine(e); frame();
+        n = gn_nfam(e);
+        ok &= n >= 5u && n <= GN_MAXF && eqa_count(TSEL) == n + 2u;
+        btn_down(B_EDIT); frames(500);
+        for (f = 0; f < n; f++) {
+            double energy = 0;
+            undo.trk = 0;
+            ui.msg_t = 0;
+            key_down(black(f)); frame(); key_up(black(f)); frame();
+            ok &= TSEL->eng_req == e && msg_is(gn_fam_name(e, f)) && undo.trk == 1u && !gates() &&
+                  gn_fam[0] == f && ui.layer == LAYER_EDIT;
+            for (i = 0; i < 8u; i++) {
+                const param_desc_t *d = param_desc_of(e, P_E0 + i);
+                ok &= !d || d->max <= d->min || (TSEL->p[P_E0 + i] >= d->min && TSEL->p[P_E0 + i] <= d->max);
+            }
+            if (e == ENGI_FM6)
+                ok &= TSEL->p[P_E7] == FM6_OWN && fm6_slot[0] == FM6_OWN && !memcmp(fm6_patch[0] + FP_NAME, "GEN ", 4);
+            memset(TSEL->v, 0, sizeof TSEL->v);
+            engine_block(TSEL);                         /* (the engine switch, as the sequencer's block does) */
+            trk_note_on(TSEL, 60, 110);
+            for (b = 0; b < 3000u; b++) {             /* (~2 s: a slow drone, a sparse DUST) */
+                if (b == 2000u)
+                    trk_note_off(TSEL, 60);
+                track_render(TSEL, o, CTL);
+                for (i = 0; i < CTL; i++)
+                    energy += (double)o[i] * o[i];
+            }
+            sounded &= energy > 1e6;
+            if (getenv("GNDBG")) printf("gen e%u f%u %s energy %.3g\n", e, f, gn_fam_name(e, f), energy);
+        }
+        {   /* VAR: the sound changes within a few presses, one copy each */
+            track_t before = *TSEL;
+            uint8_t pb[FP_SIZE];
+            int changed = 0;
+            memcpy(pb, fm6_patch[0], FP_SIZE);
+            for (i = 0; i < 6u && !changed; i++) {
+                undo.trk = 0;
+                key_down(black(n)); frame(); key_up(black(n)); frame();
+                ok &= undo.trk == 1u && TSEL->eng_req == e;
+                changed = memcmp(before.p, TSEL->p, sizeof before.p) || (e == ENGI_FM6 && memcmp(pb, fm6_patch[0], FP_SIZE));
+            }
+            varied &= changed;
+        }
+        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
+        ok &= gn_path[0] == PATH_AMBIENT && msg_is("PATH AMBIENT") && eqa_gn_on(TSEL, n + 1u);
+        key_down(black(0)); frame(); key_up(black(0)); frame();   /* an AMBIENT draw */
+        ok &= TSEL->eng_req == e;
+        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
+        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
+        ok &= gn_path[0] == PATH_OPEN && !eqa_gn_on(TSEL, n + 1u);
+        btn_up(B_EDIT); frame();
+    }
+    ui_power_on();
+    bad += check("generator: every family of FM6 ANALOG PHYS GRAIN: message, engine kept, values in range, one undo; PTH", ok);
+    bad += check("generator: every family's sound plays (a held note, then released)", sounded);
+    bad += check("generator: VAR changes the sound (FM6: its patch), one undo copy a press", varied);
     return bad;
 }
 
@@ -10092,6 +10165,7 @@ int main(void)
     bad += test_rec_layer();
     bad += test_seq_tools();
     bad += test_edit_quick_actions();
+    bad += test_sound_generator();
     bad += test_menu_prefs();
     bad += test_style();
     bad += test_head_centres();

@@ -551,7 +551,8 @@ static void fx_default(void)
  * no undo copy, not recorded; OCT- puts back what they changed since the layer opened (eqa_put_back). A new engine's
  * actions: a table and its row in EQA, and what OCT- puts back in eqa_put_back.
  *   DRUM  1..8 MUTE of the lanes KICK .. BELL (eng_drum.c drum_mute; the cells the kit's names), latched: lit =
- *         sounding, dark = muted (as GLO's track mutes); the cell of a muted lane as a muted track's (KEY) */
+ *         sounding, dark = muted (as GLO's track mutes); the cell of a muted lane as a muted track's (KEY)
+ *   FM6 ANALOG PHYS GRAIN (Felucca_Daniel): the SOUND GENERATOR (gen.c): its families, VAR, PTH */
 enum { EQ_SHOW_SEL, EQ_SHOW_MUTE };                /* the cell: on = the selection's fill; on = idle, off = KEY */
 typedef struct {
     uint8_t kind, show, arg;                       /* LK_HOLD / LK_SET, EQ_SHOW_*, the handler's argument */
@@ -573,9 +574,42 @@ static uint32_t eqa_drum_on(const track_t *t, uint32_t l) { return !((drum_mute[
 #define EQA_LANE(l) {LK_SET, EQ_SHOW_MUTE, l, drum_lane_abbr, eqa_drum_mute, eqa_drum_on}
 static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA_LANE(3), EQA_LANE(4), EQA_LANE(5),
     EQA_LANE(6), EQA_LANE(7)};
+/* Felucca_Daniel: the SOUND GENERATOR's keys (gen.c) on the engines with families: the families, then VAR and PTH */
+#include "gen.c"
+static const char *eqa_gn_name(const track_t *t, uint32_t a)
+{
+    uint32_t e = t->eng_req % NENGINES, n = gn_nfam(e);
+    return a < n ? gn_fam_abbr(e, a) : a == n ? "VAR" : GN_PATH_ABBR[gn_path[trk_index(t) % NTRK] % PATH_N];
+}
+static void eqa_gn_act(track_t *t, uint32_t a, uint32_t down)
+{
+    uint32_t n = gn_nfam(t->eng_req % NENGINES);
+    if (!down)
+        return;
+    if (a < n)
+        gn_generate(t, a);
+    else if (a == n)
+        gn_vary(t);
+    else
+        gn_path_next(t);
+}
+static uint32_t eqa_gn_on(const track_t *t, uint32_t a)
+{
+    uint32_t tr = trk_index(t) % NTRK, e = t->eng_req % NENGINES, n = gn_nfam(e);
+    return a < n ? gn_fam[tr] == a && gn_eng[tr] == e : a == n ? 0u : gn_path[tr] != PATH_OPEN;
+}
+#define EQA_GN(a) {LK_SET, EQ_SHOW_SEL, a, eqa_gn_name, eqa_gn_act, eqa_gn_on}
+static const eqa_t EQA_GN11[11] = {EQA_GN(0), EQA_GN(1), EQA_GN(2), EQA_GN(3), EQA_GN(4), EQA_GN(5), EQA_GN(6),
+    EQA_GN(7), EQA_GN(8), EQA_GN(9), EQA_GN(10)};
 static const eqa_set_t EQA[] = {
     {ENGI_DRUM, NLANE, EQA_DRUM},
+    {ENGI_FM6, FMF_N + 2u, EQA_GN11},
+    {0, NELEM(GN_ANALOG) + 2u, EQA_GN11},
+    {9, NELEM(GN_PHYS) + 2u, EQA_GN11},
+    {8, NELEM(GN_GRAIN) + 2u, EQA_GN11},
 };
+typedef char eqa_gn_fits[FMF_N <= GN_MAXF && NELEM(GN_ANALOG) <= GN_MAXF && NELEM(GN_PHYS) <= GN_MAXF &&
+                         NELEM(GN_GRAIN) <= GN_MAXF ? 1 : -1];
 typedef char eqa_fits[NLANE <= 11 ? 1 : -1];       /* (11 black keys) */
 
 static uint32_t eqa_count(const track_t *t)        /* the actions of t's engine (black keys 1..n) */
