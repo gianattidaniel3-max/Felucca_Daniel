@@ -463,7 +463,7 @@ static int cal_render(cal_t *c, const cal_design_t *d, int32_t *out)
         uint32_t j;
         int32_t v16 = (c15(c_sin(c->vph), d->vib) * 16) >> 15;
         for (j = 0; j < 8u; j++)
-            c->inc[j] = pitch_inc(c->base + d->tune[j] + v16);
+            c->inc[j] = pitch_inc((uint32_t)tn_clamp(c->base + d->tune[j] + v16, 0, 2047));   /* (Felucca's takes 0..2047 only) */
     }
     /* the envelopes: towards 1 (a sensor, a burst, a side's hold) or 0, slow or fast */
     for (k = 0; k < 8u; k++) {
@@ -951,7 +951,7 @@ static const engine_t ENG_CAL = {
 /* the level, as Tonitor's cal_measure: C3 held (the hand playing, the slow pairs swelling), the 75th percentile of
  * 16-block windows brought to 0.1 RMS; here one second, CAL_MPASS blocks a main-loop pass */
 #define CAL_MBLOCKS 1376u
-#define CAL_MPASS 32u
+#define CAL_MPASS 8u                  /* (8 blocks: about 0.2 ms of the FM-1's time a pass) */
 static cal_t cal_probe __attribute__((section(".pool")));
 static int32_t cal_mwin[CAL_MBLOCKS / 16u];
 static struct { int8_t part; uint32_t key, blk, nwin; int64_t acc; } cal_m = {-1, 0, 0, 0, 0};
