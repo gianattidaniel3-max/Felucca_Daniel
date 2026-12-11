@@ -9984,7 +9984,7 @@ static int test_sound_generator(void)
         track_select(0); go_home(); frame();
         select_engine(e); frame();
         n = gn_nfam(e);
-        ok &= n >= 5u && n <= GN_MAXF && eqa_count(TSEL) == n + 2u;
+        ok &= n >= 5u && n <= GN_MAXF && eqa_count(TSEL) == n + 1u;
         btn_down(B_EDIT); frames(500);
         for (f = 0; f < n; f++) {
             double energy = 0;
@@ -10012,32 +10012,33 @@ static int test_sound_generator(void)
             sounded &= energy > 1e6;
             if (getenv("GNDBG")) printf("gen e%u f%u %s energy %.3g\n", e, f, gn_fam_name(e, f), energy);
         }
-        {   /* VAR: the sound changes within a few presses, one copy each */
-            track_t before = *TSEL;
+        {   /* no VR: the same family's key again draws another sound, one copy each */
+            track_t before;
             uint8_t pb[FP_SIZE];
             int changed = 0;
-            memcpy(pb, fm6_patch[0], FP_SIZE);
-            for (i = 0; i < 6u && !changed; i++) {
+            for (i = 0; i < 4u && !changed; i++) {
+                before = *TSEL;
+                memcpy(pb, fm6_patch[0], FP_SIZE);
                 undo.trk = 0;
-                key_down(black(n)); frame(); key_up(black(n)); frame();
-                ok &= undo.trk == 1u && TSEL->eng_req == e;
+                key_down(black(0)); frame(); key_up(black(0)); frame();
+                ok &= undo.trk == 1u && TSEL->eng_req == e && gn_fam[0] == 0u;
                 changed = memcmp(before.p, TSEL->p, sizeof before.p) || (e == ENGI_FM6 && memcmp(pb, fm6_patch[0], FP_SIZE));
             }
             varied &= changed;
         }
-        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
-        ok &= gn_path[0] == PATH_AMBIENT && msg_is("PATH AMBIENT") && eqa_gn_on(TSEL, n + 1u);
+        key_down(black(n)); frame(); key_up(black(n)); frame();
+        ok &= gn_path[0] == PATH_AMBIENT && msg_is("PATH AMBIENT") && eqa_gn_on(TSEL, n);
         key_down(black(0)); frame(); key_up(black(0)); frame();   /* an AMBIENT draw */
         ok &= TSEL->eng_req == e;
-        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
-        key_down(black(n + 1u)); frame(); key_up(black(n + 1u)); frame();
-        ok &= gn_path[0] == PATH_OPEN && !eqa_gn_on(TSEL, n + 1u);
+        key_down(black(n)); frame(); key_up(black(n)); frame();
+        key_down(black(n)); frame(); key_up(black(n)); frame();
+        ok &= gn_path[0] == PATH_OPEN && !eqa_gn_on(TSEL, n);
         btn_up(B_EDIT); frame();
     }
     ui_power_on();
-    bad += check("generator: every family of FM6 ANALOG PHYS GRAIN: message, engine kept, values in range, one undo; PTH", ok);
+    bad += check("generator: every family of FM6 ANALOG PHYS GRAIN: message, engine kept, values in range, one undo; PTH last", ok);
     bad += check("generator: every family's sound plays (a held note, then released)", sounded);
-    bad += check("generator: VAR changes the sound (FM6: its patch), one undo copy a press", varied);
+    bad += check("generator: no VR; the same family's key again draws another sound (FM6: its patch), one undo each", varied);
 #if FELUCCA_CAL
     {   /* CALIGULA: its ten species on the black keys, then PTH (no VAR); each draw a species, a seed, the path, the
          * macros at 0; every species sounds while a key is held and falls silent after */

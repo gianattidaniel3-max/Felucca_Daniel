@@ -552,7 +552,7 @@ static void fx_default(void)
  * actions: a table and its row in EQA, and what OCT- puts back in eqa_put_back.
  *   DRUM  1..8 MUTE of the lanes KICK .. BELL (eng_drum.c drum_mute; the cells the kit's names), latched: lit =
  *         sounding, dark = muted (as GLO's track mutes); the cell of a muted lane as a muted track's (KEY)
- *   FM6 ANALOG PHYS GRAIN (Felucca_Daniel): the SOUND GENERATOR (gen.c): its families, VAR, PTH */
+ *   FM6 ANALOG PHYS GRAIN CALIG (Felucca_Daniel): the SOUND GENERATOR (gen.c): its families, then PTH */
 enum { EQ_SHOW_SEL, EQ_SHOW_MUTE };                /* the cell: on = the selection's fill; on = idle, off = KEY */
 typedef struct {
     uint8_t kind, show, arg;                       /* LK_HOLD / LK_SET, EQ_SHOW_*, the handler's argument */
@@ -574,7 +574,7 @@ static uint32_t eqa_drum_on(const track_t *t, uint32_t l) { return !((drum_mute[
 #define EQA_LANE(l) {LK_SET, EQ_SHOW_MUTE, l, drum_lane_abbr, eqa_drum_mute, eqa_drum_on}
 static const eqa_t EQA_DRUM[NLANE] = {EQA_LANE(0), EQA_LANE(1), EQA_LANE(2), EQA_LANE(3), EQA_LANE(4), EQA_LANE(5),
     EQA_LANE(6), EQA_LANE(7)};
-/* Felucca_Daniel: the SOUND GENERATOR's keys (gen.c) on the engines with families: the families, then VAR and PTH */
+/* Felucca_Daniel: the SOUND GENERATOR's keys (gen.c) on the engines with families: the families, then PTH */
 #include "gen.c"
 static const char *eqa_gn_name(const track_t *t, uint32_t a)
 {
@@ -603,10 +603,10 @@ static const eqa_t EQA_GN11[11] = {EQA_GN(0), EQA_GN(1), EQA_GN(2), EQA_GN(3), E
     EQA_GN(7), EQA_GN(8), EQA_GN(9), EQA_GN(10)};
 static const eqa_set_t EQA[] = {
     {ENGI_DRUM, NLANE, EQA_DRUM},
-    {ENGI_FM6, FMF_N + 2u, EQA_GN11},
-    {0, NELEM(GN_ANALOG) + 2u, EQA_GN11},
-    {9, NELEM(GN_PHYS) + 2u, EQA_GN11},
-    {8, NELEM(GN_GRAIN) + 2u, EQA_GN11},
+    {ENGI_FM6, FMF_N + 1u, EQA_GN11},                   /* (the families and PTH: no VR) */
+    {0, NELEM(GN_ANALOG) + 1u, EQA_GN11},
+    {9, NELEM(GN_PHYS) + 1u, EQA_GN11},
+    {8, NELEM(GN_GRAIN) + 1u, EQA_GN11},
 #if FELUCCA_CAL
     {ENGI_CAL, CS_N + 1u, EQA_GN11},                   /* (the ten species and PTH: no VAR) */
 #endif

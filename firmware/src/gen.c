@@ -6,7 +6,6 @@
  *
  * On the FM-1: the EDIT layer's black keys (ui_layer.c EQA), on the engines that have families:
  *   black keys 1..n  a family: a new sound of it, each press another (the key of the last one lit)
- *   then VR (VAR)    the sound varied: inside its family's ranges when the track's last draw was one, else nudged
  *   then OP|AM|EX    the path, OPEN AMBIENT EXPERIMENTAL in turn (the cell shows it; lit when not OPEN): AMBIENT slower, softer and
  *                    longer, EXPERIMENTAL harder and brighter
  * A new sound is a sound load (as a preset: the steps stay, SAVE held undoes it, the editor gets RELOAD); VAR is
@@ -665,7 +664,9 @@ static uint32_t gn_nfam(uint32_t e)
 #endif
     return e == ENGI_FM6 ? FMF_N : s ? s->n : 0u;
 }
-static uint32_t gn_has_var(uint32_t e) { return !GN_IS_CAL(e); }
+/* no VR key on any engine (Felucca_Daniel, 11/12/2026: as CALIGULA): the family's key again draws another; gn_vary
+ * stays for an editor or a later key */
+static uint32_t gn_has_var(uint32_t e) { (void)e; return 0u; }
 static const char *gn_fam_abbr(uint32_t e, uint32_t f)
 {
     const gn_set_t *s = gn_set(e);
