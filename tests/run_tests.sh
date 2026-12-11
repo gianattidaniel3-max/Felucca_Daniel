@@ -206,7 +206,7 @@ mkdir -p "$OUT"
 HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"   # (src: uac_fir.h, which bsp/chip/usb.c includes)
 CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 fail=0
-run() { echo "== $1"; shift; "$@" || fail=1; }
+run() { _n="$1"; echo "== $1"; shift; "$@" || { fail=1; echo "RUNFAIL: $_n"; }; }
 
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py

@@ -59,4 +59,4 @@ jobs:
 
       - name: Host tests
         run: |
-          sh tests/run_tests.sh > tests.log 2>&1 || { grep -n -i -E "FAIL|differ|mismatch|error:" tests.log | grep -v warning | tail -40 | while read l; do echo "::error::$l"; done; tail -12 tests.log | while read l; do echo "::error::$l"; done; exit 1; }
+          sh tests/run_tests.sh > tests.log 2>&1 || { { grep "RUNFAIL" tests.log; grep -n -E " FAIL$|error:" tests.log | grep -v warning; } | head -9 | while read l; do echo "::error::$l"; done; tail -40 tests.log; exit 1; }
