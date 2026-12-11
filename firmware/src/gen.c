@@ -17,7 +17,7 @@
  * EXPERIMENTAL and its mutations (VAR); KICK SNARE HAT are Felucca_Daniel's. ANALOG PHYS GRAIN: ranges of their
  * parameters per family (GN_*), the envelope, ENV -> PITCH / FILTER, MONO and the sends with them. */
 
-#include "gn_rnd.h"                                     /* rnd_t and its draws, clampi, PATH_* */
+#include "gn_rnd.h"                                     /* tnr_t and its draws, tn_clamp, PATH_* */
 
 static const char *const GN_PATH_NAME[PATH_N] = {"OPEN", "AMBIENT", "EXPERIMENTAL"};
 static const char *const GN_PATH_ABBR[PATH_N] = {"OP", "AM", "EX"};   /* (a cell holds 2 characters) */
@@ -27,14 +27,14 @@ static uint8_t *fm_op(uint8_t *p, int n) { return p + (6 - n) * FP_OP; }
 
 static void fm_env(uint8_t *op, int r1, int r2, int r3, int r4, int l1, int l2, int l3, int l4)
 {
-    op[FP_R1] = (uint8_t)clampi(r1, 0, 99);
-    op[FP_R1 + 1] = (uint8_t)clampi(r2, 0, 99);
-    op[FP_R1 + 2] = (uint8_t)clampi(r3, 0, 99);
-    op[FP_R1 + 3] = (uint8_t)clampi(r4, 0, 99);
-    op[FP_L1] = (uint8_t)clampi(l1, 0, 99);
-    op[FP_L1 + 1] = (uint8_t)clampi(l2, 0, 99);
-    op[FP_L1 + 2] = (uint8_t)clampi(l3, 0, 99);
-    op[FP_L1 + 3] = (uint8_t)clampi(l4, 0, 99);
+    op[FP_R1] = (uint8_t)tn_clamp(r1, 0, 99);
+    op[FP_R1 + 1] = (uint8_t)tn_clamp(r2, 0, 99);
+    op[FP_R1 + 2] = (uint8_t)tn_clamp(r3, 0, 99);
+    op[FP_R1 + 3] = (uint8_t)tn_clamp(r4, 0, 99);
+    op[FP_L1] = (uint8_t)tn_clamp(l1, 0, 99);
+    op[FP_L1 + 1] = (uint8_t)tn_clamp(l2, 0, 99);
+    op[FP_L1 + 2] = (uint8_t)tn_clamp(l3, 0, 99);
+    op[FP_L1 + 3] = (uint8_t)tn_clamp(l4, 0, 99);
 }
 /* a ratio as the DX7 has it: coarse (0 = 0.5, 1..31) x (1 + fine / 100); x in hundredths. Generations 0 and 1
  * worked the fine out 100 times too large, so nearly every ratio became (its coarse + 1) x 1.99 -- 1.00 and 1.41
@@ -46,24 +46,24 @@ static void fm_ratio(uint8_t *op, int32_t x100)
     op[FP_MODE] = 0;
     if (x100 < 100) {
         op[FP_FC] = 0;
-        op[FP_FF] = (uint8_t)clampi((x100 - 50) * 2, 0, 99);
+        op[FP_FF] = (uint8_t)tn_clamp((x100 - 50) * 2, 0, 99);
         return;
     }
-    c = clampi(x100 / 100, 1, 31);
+    c = tn_clamp(x100 / 100, 1, 31);
     f = (x100 * k / c) - 100;                       /* the fine that makes c x (1 + f / 100) = x */
     if (f > 99) {
-        c = clampi(c + 1, 1, 31);
+        c = tn_clamp(c + 1, 1, 31);
         f = (x100 * k / c) - 100;
     }
     op[FP_FC] = (uint8_t)c;
-    op[FP_FF] = (uint8_t)clampi(f, 0, 99);
+    op[FP_FF] = (uint8_t)tn_clamp(f, 0, 99);
 }
 /* a fixed frequency: 10^decade x 10^(fine / 100) Hz (decade 0..3: 1, 10, 100, 1000 Hz) */
 static void fm_fixed(uint8_t *op, int decade, int fine)
 {
     op[FP_MODE] = 1;
-    op[FP_FC] = (uint8_t)clampi(decade, 0, 3);
-    op[FP_FF] = (uint8_t)clampi(fine, 0, 99);
+    op[FP_FC] = (uint8_t)tn_clamp(decade, 0, 3);
+    op[FP_FF] = (uint8_t)tn_clamp(fine, 0, 99);
 }
 
 static uint32_t fm_carriers_of(const uint8_t *p) { return fm6_carriers(p[FP_ALG] & 31u); }
@@ -112,208 +112,208 @@ static const uint8_t ALG_MANY[6] = {31, 30, 24, 23, 21, 28};     /* mostly carri
 static const uint8_t ALG_PAIRS[6] = {4, 5, 21, 20, 18, 0};       /* pairs and stacks */
 static const uint8_t ALG_DEEP[6] = {0, 1, 2, 3, 6, 15};          /* long modulator chains */
 
-static int32_t inharm_ratio(rnd_t *r)              /* hundredths: the ratios of bells, plates and gongs */
+static int32_t inharm_ratio(tnr_t *r)              /* hundredths: the ratios of bells, plates and gongs */
 {
     static const int16_t R[14] = {141, 173, 200, 224, 276, 300, 317, 350, 411, 541, 593, 713, 864, 1100};
-    int32_t x = R[rnd_below(r, 14)];
-    return x + rnd_in(r, -8, 8);
+    int32_t x = R[tnr_below(r, 14)];
+    return x + tnr_in(r, -8, 8);
 }
 
-static void fm_gen_metal(uint8_t *p, rnd_t *r)
+static void fm_gen_metal(uint8_t *p, tnr_t *r)
 {
     int n, k = 0;
-    p[FP_ALG] = ALG_MANY[rnd_below(r, 6)];
-    p[FP_FB] = (uint8_t)rnd_below(r, 4);
+    p[FP_ALG] = ALG_MANY[tnr_below(r, 6)];
+    p[FP_FB] = (uint8_t)tnr_below(r, 4);
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (fm_is_carrier(p, n)) {
-            int32_t ratio = k == 0 ? 100 : inharm_ratio(r) * (rnd_chance(r, 25) ? 2 : 1);
-            int32_t dec = 30 + rnd_below(r, 25) - (ratio > 400 ? 12 : 0) - k * 3;   /* high partials die first */
+            int32_t ratio = k == 0 ? 100 : inharm_ratio(r) * (tnr_chance(r, 25) ? 2 : 1);
+            int32_t dec = 30 + tnr_below(r, 25) - (ratio > 400 ? 12 : 0) - k * 3;   /* high partials die first */
             fm_ratio(op, ratio);
-            fm_env(op, 99, dec, dec - rnd_below(r, 15), 20 + rnd_below(r, 30), 99, 70 + rnd_below(r, 25), 0, 0);
-            op[FP_OL] = (uint8_t)(k == 0 ? 99 : 80 + rnd_below(r, 18));
-            op[FP_RS] = (uint8_t)(2 + rnd_below(r, 5));
-            op[FP_DET] = (uint8_t)(4 + rnd_below(r, 7));
+            fm_env(op, 99, dec, dec - tnr_below(r, 15), 20 + tnr_below(r, 30), 99, 70 + tnr_below(r, 25), 0, 0);
+            op[FP_OL] = (uint8_t)(k == 0 ? 99 : 80 + tnr_below(r, 18));
+            op[FP_RS] = (uint8_t)(2 + tnr_below(r, 5));
+            op[FP_DET] = (uint8_t)(4 + tnr_below(r, 7));
             k++;
         } else {
             fm_ratio(op, inharm_ratio(r));
-            fm_env(op, 99, 40 + rnd_below(r, 30), 30 + rnd_below(r, 30), 40, 99, 60, 0, 0);
-            op[FP_OL] = (uint8_t)(55 + rnd_below(r, 30));
+            fm_env(op, 99, 40 + tnr_below(r, 30), 30 + tnr_below(r, 30), 40, 99, 60, 0, 0);
+            op[FP_OL] = (uint8_t)(55 + tnr_below(r, 30));
         }
     }
-    p[FP_LFS] = (uint8_t)rnd_in(r, 20, 45);
-    p[FP_LAMD] = (uint8_t)rnd_below(r, 15);
-    p[FP_LPMD] = (uint8_t)rnd_below(r, 6);
+    p[FP_LFS] = (uint8_t)tnr_in(r, 20, 45);
+    p[FP_LAMD] = (uint8_t)tnr_below(r, 15);
+    p[FP_LPMD] = (uint8_t)tnr_below(r, 6);
 }
-static void fm_gen_drone(uint8_t *p, rnd_t *r)
+static void fm_gen_drone(uint8_t *p, tnr_t *r)
 {
     static const int16_t NEAR[8] = {50, 100, 100, 200, 300, 100, 400, 150};
     int n;
-    p[FP_ALG] = ALG_PAIRS[rnd_below(r, 6)];
-    p[FP_FB] = (uint8_t)(2 + rnd_below(r, 5));
+    p[FP_ALG] = ALG_PAIRS[tnr_below(r, 6)];
+    p[FP_FB] = (uint8_t)(2 + tnr_below(r, 5));
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
-        int32_t ratio = NEAR[rnd_below(r, 8)] + rnd_below(r, 4);    /* near-harmonic, a little off */
+        int32_t ratio = NEAR[tnr_below(r, 8)] + tnr_below(r, 4);    /* near-harmonic, a little off */
         fm_ratio(op, ratio);
-        op[FP_DET] = (uint8_t)rnd_below(r, 15);                    /* detuned: the pairs beat */
+        op[FP_DET] = (uint8_t)tnr_below(r, 15);                    /* detuned: the pairs beat */
         if (fm_is_carrier(p, n)) {
-            fm_env(op, 10 + rnd_below(r, 25), 20 + rnd_below(r, 20), 15, 12 + rnd_below(r, 20), 95, 99,
-                   85 + rnd_below(r, 14), 0);
-            op[FP_OL] = (uint8_t)(88 + rnd_below(r, 11));
-            op[FP_AMS] = (uint8_t)rnd_below(r, 2);
+            fm_env(op, 10 + tnr_below(r, 25), 20 + tnr_below(r, 20), 15, 12 + tnr_below(r, 20), 95, 99,
+                   85 + tnr_below(r, 14), 0);
+            op[FP_OL] = (uint8_t)(88 + tnr_below(r, 11));
+            op[FP_AMS] = (uint8_t)tnr_below(r, 2);
         } else {
             /* the index wanders: up slowly, somewhere else even more slowly, held there */
-            fm_env(op, 5 + rnd_below(r, 25), 3 + rnd_below(r, 15), 2 + rnd_below(r, 12), 20, 50 + rnd_below(r, 50),
-                   rnd_below(r, 99), 40 + rnd_below(r, 59), 0);
-            op[FP_OL] = (uint8_t)(60 + rnd_below(r, 32));
+            fm_env(op, 5 + tnr_below(r, 25), 3 + tnr_below(r, 15), 2 + tnr_below(r, 12), 20, 50 + tnr_below(r, 50),
+                   tnr_below(r, 99), 40 + tnr_below(r, 59), 0);
+            op[FP_OL] = (uint8_t)(60 + tnr_below(r, 32));
         }
     }
-    p[FP_LFS] = (uint8_t)rnd_in(r, 2, 18);
-    p[FP_LFW] = (uint8_t)(rnd_chance(r, 50) ? 0 : 4);
-    p[FP_LPMD] = (uint8_t)rnd_in(r, 2, 12);
-    p[FP_LAMD] = (uint8_t)rnd_in(r, 0, 25);
-    p[FP_LPMS] = (uint8_t)rnd_in(r, 2, 4);
+    p[FP_LFS] = (uint8_t)tnr_in(r, 2, 18);
+    p[FP_LFW] = (uint8_t)(tnr_chance(r, 50) ? 0 : 4);
+    p[FP_LPMD] = (uint8_t)tnr_in(r, 2, 12);
+    p[FP_LAMD] = (uint8_t)tnr_in(r, 0, 25);
+    p[FP_LPMS] = (uint8_t)tnr_in(r, 2, 4);
 }
-static void fm_gen_bruit(uint8_t *p, rnd_t *r)
+static void fm_gen_bruit(uint8_t *p, tnr_t *r)
 {
     int n;
     static const uint8_t FBALG[6] = {31, 5, 3, 16, 0, 7};    /* algorithms whose feedback operator matters */
-    p[FP_ALG] = FBALG[rnd_below(r, 6)];
-    p[FP_FB] = (uint8_t)(6 + rnd_below(r, 2));
+    p[FP_ALG] = FBALG[tnr_below(r, 6)];
+    p[FP_FB] = (uint8_t)(6 + tnr_below(r, 2));
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
-        if (rnd_chance(r, 45))
-            fm_fixed(op, 2 + rnd_below(r, 2), rnd_below(r, 100));
+        if (tnr_chance(r, 45))
+            fm_fixed(op, 2 + tnr_below(r, 2), tnr_below(r, 100));
         else
-            fm_ratio(op, rnd_in(r, 300, 2500));
+            fm_ratio(op, tnr_in(r, 300, 2500));
         if (fm_is_carrier(p, n)) {
-            int sust = rnd_chance(r, 60);
-            fm_env(op, rnd_in(r, 40, 99), rnd_in(r, 20, 60), rnd_in(r, 15, 50), rnd_in(r, 25, 60), 99,
-                   rnd_in(r, 60, 95), sust ? rnd_in(r, 60, 90) : 0, 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 85, 99);
+            int sust = tnr_chance(r, 60);
+            fm_env(op, tnr_in(r, 40, 99), tnr_in(r, 20, 60), tnr_in(r, 15, 50), tnr_in(r, 25, 60), 99,
+                   tnr_in(r, 60, 95), sust ? tnr_in(r, 60, 90) : 0, 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 85, 99);
         } else {
-            fm_env(op, rnd_in(r, 30, 99), rnd_in(r, 10, 50), rnd_in(r, 10, 50), 40, 99, rnd_in(r, 70, 99),
-                   rnd_in(r, 70, 99), 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 82, 99);
+            fm_env(op, tnr_in(r, 30, 99), tnr_in(r, 10, 50), tnr_in(r, 10, 50), 40, 99, tnr_in(r, 70, 99),
+                   tnr_in(r, 70, 99), 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 82, 99);
         }
     }
     p[FP_LFW] = 5;                                  /* sample and hold */
-    p[FP_LFS] = (uint8_t)rnd_in(r, 45, 92);
-    p[FP_LPMD] = (uint8_t)rnd_in(r, 15, 70);
-    p[FP_LPMS] = (uint8_t)rnd_in(r, 4, 7);
-    p[FP_LAMD] = (uint8_t)rnd_in(r, 0, 40);
+    p[FP_LFS] = (uint8_t)tnr_in(r, 45, 92);
+    p[FP_LPMD] = (uint8_t)tnr_in(r, 15, 70);
+    p[FP_LPMS] = (uint8_t)tnr_in(r, 4, 7);
+    p[FP_LAMD] = (uint8_t)tnr_in(r, 0, 40);
 }
 /* ------------------------------------------------- generation 3's families --- */
 /* plucked strings, bright or dark: the modulators die quickly (the attack's brightness), the carriers die away */
-static void fm_gen_pluck(uint8_t *p, rnd_t *r)
+static void fm_gen_pluck(uint8_t *p, tnr_t *r)
 {
     static const uint8_t ALG[6] = {4, 5, 0, 1, 15, 21};
-    int n, dark = rnd_chance(r, 45);
-    p[FP_ALG] = ALG[rnd_below(r, 6)];
-    p[FP_FB] = (uint8_t)rnd_in(r, 0, dark ? 3 : 6);
+    int n, dark = tnr_chance(r, 45);
+    p[FP_ALG] = ALG[tnr_below(r, 6)];
+    p[FP_FB] = (uint8_t)tnr_in(r, 0, dark ? 3 : 6);
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (fm_is_carrier(p, n)) {
-            fm_ratio(op, rnd_chance(r, 75) ? 100 : rnd_chance(r, 50) ? 200 : 50);
-            fm_env(op, 99, rnd_in(r, 28, 52), rnd_in(r, 20, 40), rnd_in(r, 35, 60), 99, rnd_in(r, 40, 75), 0, 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 92, 99);
-            op[FP_DET] = (uint8_t)rnd_in(r, 5, 9);
+            fm_ratio(op, tnr_chance(r, 75) ? 100 : tnr_chance(r, 50) ? 200 : 50);
+            fm_env(op, 99, tnr_in(r, 28, 52), tnr_in(r, 20, 40), tnr_in(r, 35, 60), 99, tnr_in(r, 40, 75), 0, 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 92, 99);
+            op[FP_DET] = (uint8_t)tnr_in(r, 5, 9);
         } else {
             static const int16_t BR[6] = {100, 200, 300, 100, 400, 500};
-            fm_ratio(op, dark ? (rnd_chance(r, 70) ? 100 : 200) : BR[rnd_below(r, 6)]);
-            fm_env(op, 99, rnd_in(r, dark ? 55 : 45, dark ? 85 : 75), rnd_in(r, 30, 60), rnd_in(r, 40, 70), 99,
-                   rnd_in(r, 0, dark ? 25 : 45), 0, 0);
-            op[FP_OL] = (uint8_t)(dark ? rnd_in(r, 55, 76) : rnd_in(r, 74, 92));
+            fm_ratio(op, dark ? (tnr_chance(r, 70) ? 100 : 200) : BR[tnr_below(r, 6)]);
+            fm_env(op, 99, tnr_in(r, dark ? 55 : 45, dark ? 85 : 75), tnr_in(r, 30, 60), tnr_in(r, 40, 70), 99,
+                   tnr_in(r, 0, dark ? 25 : 45), 0, 0);
+            op[FP_OL] = (uint8_t)(dark ? tnr_in(r, 55, 76) : tnr_in(r, 74, 92));
         }
-        op[FP_RS] = (uint8_t)rnd_in(r, 3, 6);              /* (higher strings die quicker) */
-        op[FP_KVS] = (uint8_t)rnd_in(r, 0, 3);
+        op[FP_RS] = (uint8_t)tnr_in(r, 3, 6);              /* (higher strings die quicker) */
+        op[FP_KVS] = (uint8_t)tnr_in(r, 0, 3);
     }
     p[FP_LAMD] = 0;
-    p[FP_LPMD] = (uint8_t)rnd_in(r, 0, 4);
-    if (dark && p[FP_TRNSP] >= 12u && rnd_chance(r, 40))
+    p[FP_LPMD] = (uint8_t)tnr_in(r, 0, 4);
+    if (dark && p[FP_TRNSP] >= 12u && tnr_chance(r, 40))
         p[FP_TRNSP] -= 12;
 }
 /* struck bars: marimba, vibraphone, kalimba -- a high modulator's knock, gone at once; the bar rings on */
-static void fm_gen_mallet(uint8_t *p, rnd_t *r)
+static void fm_gen_mallet(uint8_t *p, tnr_t *r)
 {
     static const int16_t KNOCK[6] = {350, 400, 700, 1000, 540, 314};
     int n;
-    p[FP_ALG] = ALG_PAIRS[rnd_below(r, 6)];
-    p[FP_FB] = (uint8_t)rnd_below(r, 3);
+    p[FP_ALG] = ALG_PAIRS[tnr_below(r, 6)];
+    p[FP_FB] = (uint8_t)tnr_below(r, 3);
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (fm_is_carrier(p, n)) {
-            fm_ratio(op, rnd_chance(r, 70) ? 100 : rnd_chance(r, 50) ? 400 : 1000);
-            fm_env(op, 99, rnd_in(r, 32, 55), rnd_in(r, 25, 45), rnd_in(r, 35, 60), 99, rnd_in(r, 30, 60), 0, 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 88, 99);
-            if (rnd_chance(r, 30))
+            fm_ratio(op, tnr_chance(r, 70) ? 100 : tnr_chance(r, 50) ? 400 : 1000);
+            fm_env(op, 99, tnr_in(r, 32, 55), tnr_in(r, 25, 45), tnr_in(r, 35, 60), 99, tnr_in(r, 30, 60), 0, 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 88, 99);
+            if (tnr_chance(r, 30))
                 op[FP_AMS] = 2;                            /* (a vibraphone's motor) */
         } else {
-            fm_ratio(op, KNOCK[rnd_below(r, 6)] + rnd_in(r, -6, 6));
-            fm_env(op, 99, rnd_in(r, 75, 95), rnd_in(r, 50, 80), 60, 99, rnd_in(r, 0, 20), 0, 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 68, 90);
+            fm_ratio(op, KNOCK[tnr_below(r, 6)] + tnr_in(r, -6, 6));
+            fm_env(op, 99, tnr_in(r, 75, 95), tnr_in(r, 50, 80), 60, 99, tnr_in(r, 0, 20), 0, 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 68, 90);
         }
-        op[FP_RS] = (uint8_t)rnd_in(r, 2, 5);
+        op[FP_RS] = (uint8_t)tnr_in(r, 2, 5);
     }
     p[FP_LFW] = 4;
-    p[FP_LFS] = (uint8_t)rnd_in(r, 30, 45);
-    p[FP_LAMD] = (uint8_t)rnd_in(r, 0, 30);
+    p[FP_LFS] = (uint8_t)tnr_in(r, 30, 45);
+    p[FP_LAMD] = (uint8_t)tnr_in(r, 0, 30);
     p[FP_LPMD] = 0;
 }
 /* generation 4: IMPACT as struck things of many kinds -- a falling pitch (the old one's every sound) now one kind in
  * ten; the tone moved about (the carriers' ratios, the octave) */
-static void fm_gen_impact4(uint8_t *p, rnd_t *r)
+static void fm_gen_impact4(uint8_t *p, tnr_t *r)
 {
     static const int16_t SKIN[6] = {100, 159, 214, 230, 265, 292};   /* a drum skin's modes */
     static const int16_t WOOD[5] = {100, 200, 300, 400, 275};
-    int n, kind = (int)rnd_below(r, 100), fb;
+    int n, kind = (int)tnr_below(r, 100), fb;
     kind = kind < 22 ? 0 : kind < 42 ? 1 : kind < 62 ? 2 : kind < 78 ? 3 : kind < 90 ? 4 : 5;
-    p[FP_ALG] = kind == 2 || kind == 3 ? ALG_MANY[rnd_below(r, 6)]
-                : rnd_chance(r, 50) ? ALG_PAIRS[rnd_below(r, 6)] : ALG_DEEP[rnd_below(r, 6)];
-    fb = kind == 4 ? rnd_in(r, 5, 7) : (int)rnd_below(r, 4);
+    p[FP_ALG] = kind == 2 || kind == 3 ? ALG_MANY[tnr_below(r, 6)]
+                : tnr_chance(r, 50) ? ALG_PAIRS[tnr_below(r, 6)] : ALG_DEEP[tnr_below(r, 6)];
+    fb = kind == 4 ? tnr_in(r, 5, 7) : (int)tnr_below(r, 4);
     p[FP_FB] = (uint8_t)fb;
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (fm_is_carrier(p, n)) {
-            int dec = kind == 0 ? rnd_in(r, 45, 75) : kind == 2 ? rnd_in(r, 15, 45) : kind == 4 ? rnd_in(r, 50, 80)
-                                                                                      : rnd_in(r, 30, 60);
-            fm_ratio(op, kind == 0 ? (rnd_chance(r, 50) ? 50 : 100)
-                         : kind == 1 ? WOOD[rnd_below(r, 5)] + rnd_in(r, -4, 4)
+            int dec = kind == 0 ? tnr_in(r, 45, 75) : kind == 2 ? tnr_in(r, 15, 45) : kind == 4 ? tnr_in(r, 50, 80)
+                                                                                      : tnr_in(r, 30, 60);
+            fm_ratio(op, kind == 0 ? (tnr_chance(r, 50) ? 50 : 100)
+                         : kind == 1 ? WOOD[tnr_below(r, 5)] + tnr_in(r, -4, 4)
                          : kind == 2 ? inharm_ratio(r)
-                         : kind == 3 ? SKIN[rnd_below(r, 6)] + rnd_in(r, -3, 3)
-                         : kind == 4 ? rnd_in(r, 50, 400)
-                                     : (rnd_chance(r, 60) ? 100 : inharm_ratio(r)));
-            fm_env(op, 99, dec, rnd_in(r, 20, 50), rnd_in(r, 30, 60), 99, rnd_in(r, 0, 40), 0, 0);
-            op[FP_OL] = (uint8_t)rnd_in(r, 88, 99);
-            op[FP_DET] = (uint8_t)rnd_in(r, 4, 10);
+                         : kind == 3 ? SKIN[tnr_below(r, 6)] + tnr_in(r, -3, 3)
+                         : kind == 4 ? tnr_in(r, 50, 400)
+                                     : (tnr_chance(r, 60) ? 100 : inharm_ratio(r)));
+            fm_env(op, 99, dec, tnr_in(r, 20, 50), tnr_in(r, 30, 60), 99, tnr_in(r, 0, 40), 0, 0);
+            op[FP_OL] = (uint8_t)tnr_in(r, 88, 99);
+            op[FP_DET] = (uint8_t)tnr_in(r, 4, 10);
         } else {
-            if (kind == 0 || kind == 4 || rnd_chance(r, 25))
-                fm_fixed(op, kind == 0 ? rnd_in(r, 1, 2) : rnd_in(r, 2, 3), rnd_below(r, 100));   /* a thud, a crack */
+            if (kind == 0 || kind == 4 || tnr_chance(r, 25))
+                fm_fixed(op, kind == 0 ? tnr_in(r, 1, 2) : tnr_in(r, 2, 3), tnr_below(r, 100));   /* a thud, a crack */
             else
-                fm_ratio(op, kind == 1 ? rnd_in(r, 300, 900) : kind == 3 ? rnd_in(r, 100, 300)
-                                                              : rnd_chance(r, 50) ? inharm_ratio(r) : rnd_in(r, 50, 700));
-            fm_env(op, 99, kind == 1 ? rnd_in(r, 80, 99) : rnd_in(r, 55, 90), rnd_in(r, 40, 70), 50, 99,
-                   rnd_in(r, 0, 40), 0, 0);   /* the strike's brightness, gone first */
-            op[FP_OL] = (uint8_t)(kind == 2 ? rnd_in(r, 50, 80) : rnd_in(r, 70, 99));
+                fm_ratio(op, kind == 1 ? tnr_in(r, 300, 900) : kind == 3 ? tnr_in(r, 100, 300)
+                                                              : tnr_chance(r, 50) ? inharm_ratio(r) : tnr_in(r, 50, 700));
+            fm_env(op, 99, kind == 1 ? tnr_in(r, 80, 99) : tnr_in(r, 55, 90), tnr_in(r, 40, 70), 50, 99,
+                   tnr_in(r, 0, 40), 0, 0);   /* the strike's brightness, gone first */
+            op[FP_OL] = (uint8_t)(kind == 2 ? tnr_in(r, 50, 80) : tnr_in(r, 70, 99));
         }
-        op[FP_RS] = (uint8_t)rnd_below(r, 5);
+        op[FP_RS] = (uint8_t)tnr_below(r, 5);
     }
-    if (rnd_chance(r, 30))                                 /* (an octave down or up) */
-        p[FP_TRNSP] = (uint8_t)(rnd_chance(r, 60) ? 12 : 36);
+    if (tnr_chance(r, 30))                                 /* (an octave down or up) */
+        p[FP_TRNSP] = (uint8_t)(tnr_chance(r, 60) ? 12 : 36);
     if (kind == 5) {                                       /* the pitch falling to the note: now and then */
-        p[FP_PL1 + 3] = (uint8_t)rnd_in(r, 58, 80);
+        p[FP_PL1 + 3] = (uint8_t)tnr_in(r, 58, 80);
         p[FP_PL1] = p[FP_PL1 + 1] = p[FP_PL1 + 2] = 50;
-        p[FP_PR1] = (uint8_t)rnd_in(r, 60, 92);
+        p[FP_PR1] = (uint8_t)tnr_in(r, 60, 92);
         p[FP_PR1 + 1] = p[FP_PR1 + 2] = 99;
-    } else if (rnd_chance(r, 15)) {                        /* .. or barely: a strike's slight settling */
-        p[FP_PL1 + 3] = (uint8_t)rnd_in(r, 51, 54);
-        p[FP_PR1] = (uint8_t)rnd_in(r, 70, 95);
+    } else if (tnr_chance(r, 15)) {                        /* .. or barely: a strike's slight settling */
+        p[FP_PL1 + 3] = (uint8_t)tnr_in(r, 51, 54);
+        p[FP_PR1] = (uint8_t)tnr_in(r, 70, 95);
     }
     p[FP_LAMD] = 0;
     p[FP_LPMD] = 0;
 }
 /* generation 1's care, on every patch: no screaming sidebands, the brightness scaled down the keyboard */
-static void fm_shape1(uint8_t *p, uint32_t path, rnd_t *r)
+static void fm_shape1(uint8_t *p, uint32_t path, tnr_t *r)
 {
     int n;
     for (n = 1; n <= 6; n++) {
@@ -321,38 +321,38 @@ static void fm_shape1(uint8_t *p, uint32_t path, rnd_t *r)
         if (!fm_is_carrier(p, n)) {
             int32_t ratio = op[FP_MODE] ? 0 : (op[FP_FC] ? op[FP_FC] : 1) * (100 + op[FP_FF]) / 100;
             if (ratio > 4 && path != PATH_EXP)          /* sidebands far up alias and scream */
-                op[FP_OL] = (uint8_t)clampi(op[FP_OL] - clampi((ratio - 4) * 2, 0, 12), 0, 99);
-            op[FP_BP] = (uint8_t)rnd_in(r, 36, 46);    /* about C3 .. A3 */
-            op[FP_RD] = (uint8_t)rnd_in(r, 12, path == PATH_EXP ? 25 : 40);   /* up the keyboard: less bright */
+                op[FP_OL] = (uint8_t)tn_clamp(op[FP_OL] - tn_clamp((ratio - 4) * 2, 0, 12), 0, 99);
+            op[FP_BP] = (uint8_t)tnr_in(r, 36, 46);    /* about C3 .. A3 */
+            op[FP_RD] = (uint8_t)tnr_in(r, 12, path == PATH_EXP ? 25 : 40);   /* up the keyboard: less bright */
             op[FP_RC] = 1;                              /* (-EXP) */
-            op[FP_LD] = (uint8_t)rnd_in(r, 0, 18);      /* down it: less mud */
+            op[FP_LD] = (uint8_t)tnr_in(r, 0, 18);      /* down it: less mud */
             op[FP_LC] = 0;                              /* (-LIN) */
         } else if (op[FP_RS] == 0)
-            op[FP_RS] = (uint8_t)rnd_in(r, 1, 3);       /* the higher, the quicker its envelope, a little */
+            op[FP_RS] = (uint8_t)tnr_in(r, 1, 3);       /* the higher, the quicker its envelope, a little */
     }
 }
 /* generation 1's mutations: a patch bent, not broken */
-static void fm_mutate1(uint8_t *p, uint32_t path, rnd_t *r)
+static void fm_mutate1(uint8_t *p, uint32_t path, tnr_t *r)
 {
-    int n = 1 + rnd_below(r, 6);
+    int n = 1 + tnr_below(r, 6);
     uint8_t *op = fm_op(p, n);
-    switch (rnd_below(r, 7)) {
+    switch (tnr_below(r, 7)) {
     case 0:                                             /* one operator detuned against the rest: a slow beat */
-        op[FP_DET] = (uint8_t)(rnd_chance(r, 50) ? rnd_in(r, 0, 3) : rnd_in(r, 11, 14));
+        op[FP_DET] = (uint8_t)(tnr_chance(r, 50) ? tnr_in(r, 0, 3) : tnr_in(r, 11, 14));
         break;
     case 1: {                                           /* an envelope turned over: it grows as it holds */
         uint8_t t = op[FP_L1];
-        op[FP_L1] = (uint8_t)rnd_below(r, 40);
+        op[FP_L1] = (uint8_t)tnr_below(r, 40);
         op[FP_L1 + 2] = t > 60 ? t : 80;
-        op[FP_R1 + 2] = (uint8_t)rnd_in(r, 5, 30);
+        op[FP_R1 + 2] = (uint8_t)tnr_in(r, 5, 30);
         break;
     }
     case 2:                                             /* the LFO waits, then moves the timbre */
-        p[FP_LFD] = (uint8_t)rnd_in(r, 40, 90);
+        p[FP_LFD] = (uint8_t)tnr_in(r, 40, 90);
         if (!fm_is_carrier(p, n))
-            op[FP_AMS] = (uint8_t)rnd_in(r, 1, 3);
+            op[FP_AMS] = (uint8_t)tnr_in(r, 1, 3);
         if (!p[FP_LAMD])
-            p[FP_LAMD] = (uint8_t)rnd_in(r, 15, 45);
+            p[FP_LAMD] = (uint8_t)tnr_in(r, 15, 45);
         break;
     case 3:                                             /* an octave down */
         if (p[FP_TRNSP] >= 12)
@@ -360,49 +360,49 @@ static void fm_mutate1(uint8_t *p, uint32_t path, rnd_t *r)
         break;
     case 4:                                             /* a partial nailed to a frequency (the edgier paths only) */
         if (path != PATH_AMBIENT)
-            fm_fixed(op, rnd_in(r, 1, 3), rnd_below(r, 100));
+            fm_fixed(op, tnr_in(r, 1, 3), tnr_below(r, 100));
         break;
     case 5:                                             /* more feedback */
-        p[FP_FB] = (uint8_t)clampi(p[FP_FB] + rnd_in(r, 1, 3), 0, path == PATH_AMBIENT ? 5 : 7);
+        p[FP_FB] = (uint8_t)tn_clamp(p[FP_FB] + tnr_in(r, 1, 3), 0, path == PATH_AMBIENT ? 5 : 7);
         break;
     default:                                            /* the modulator's ratio moved to a neighbour */
         if (!fm_is_carrier(p, n) && !op[FP_MODE])
-            fm_ratio(op, clampi(((op[FP_FC] ? op[FP_FC] : 1) * (100 + op[FP_FF])) + (rnd_chance(r, 50) ? 100 : -50), 50, 3100));
+            fm_ratio(op, tn_clamp(((op[FP_FC] ? op[FP_FC] : 1) * (100 + op[FP_FF])) + (tnr_chance(r, 50) ? 100 : -50), 50, 3100));
         break;
     }
 }
 /* AMBIENT: slower, darker, longer, stiller */
-static void fm_ambient(uint8_t *p, int32_t struck, rnd_t *r)
+static void fm_ambient(uint8_t *p, int32_t struck, tnr_t *r)
 {
     int n, i;
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (fm_is_carrier(p, n)) {
-            if (!struck || rnd_chance(r, 50))
+            if (!struck || tnr_chance(r, 50))
                                                               /* swells (a bell, a pluck may keep its strike) */
-                op[FP_R1] = (uint8_t)clampi(op[FP_R1], 0, rnd_in(r, 18, 55));
-            op[FP_R1 + 3] = (uint8_t)clampi(op[FP_R1 + 3], 0, rnd_in(r, 8, 28));   /* long tails */
+                op[FP_R1] = (uint8_t)tn_clamp(op[FP_R1], 0, tnr_in(r, 18, 55));
+            op[FP_R1 + 3] = (uint8_t)tn_clamp(op[FP_R1 + 3], 0, tnr_in(r, 8, 28));   /* long tails */
         } else
-            op[FP_OL] = (uint8_t)clampi(op[FP_OL] - rnd_in(r, 4, 14), 0, 99);      /* darker */
+            op[FP_OL] = (uint8_t)tn_clamp(op[FP_OL] - tnr_in(r, 4, 14), 0, 99);      /* darker */
     }
-    p[FP_FB] = (uint8_t)clampi(p[FP_FB], 0, 5);
-    p[FP_LFS] = (uint8_t)clampi(p[FP_LFS], 0, 28);
+    p[FP_FB] = (uint8_t)tn_clamp(p[FP_FB], 0, 5);
+    p[FP_LFS] = (uint8_t)tn_clamp(p[FP_LFS], 0, 28);
     if (p[FP_LPMS] >= 5u) {                                   /* no sirens */
         p[FP_LPMS] = 3;
-        p[FP_LPMD] = (uint8_t)clampi(p[FP_LPMD], 0, 10);
+        p[FP_LPMD] = (uint8_t)tn_clamp(p[FP_LPMD], 0, 10);
     }
     for (i = 0; i < 4; i++)                                   /* the glissandi narrowed to a third */
         p[FP_PL1 + i] = (uint8_t)(50 + (p[FP_PL1 + i] - 50) / 3);
-    if (p[FP_TRNSP] >= 24u && rnd_chance(r, 35))
+    if (p[FP_TRNSP] >= 24u && tnr_chance(r, 35))
         p[FP_TRNSP] -= 12;                                    /* an octave down */
 }
 /* EXPERIMENTAL: brighter, harder */
-static void fm_experimental(uint8_t *p, rnd_t *r)
+static void fm_experimental(uint8_t *p, tnr_t *r)
 {
     int n;
     for (n = 1; n <= 6; n++)
         if (!fm_is_carrier(p, n))
-            fm_op(p, n)[FP_OL] = (uint8_t)clampi(fm_op(p, n)[FP_OL] + rnd_in(r, 0, 10), 0, 99);
+            fm_op(p, n)[FP_OL] = (uint8_t)tn_clamp(fm_op(p, n)[FP_OL] + tnr_in(r, 0, 10), 0, 99);
 }
 
 /* ------------------------------------ FM6: Felucca_Daniel's drums --- */
@@ -411,40 +411,40 @@ static void fm_hit_env(uint8_t *op, int dec) { fm_env(op, 99, dec, 50, 45, 99, 0
 static void fm_pitch_drop(uint8_t *p, int from, int rate)   /* the pitch falls from `from` (50: none) to the note */
 {
     p[FP_PL1] = p[FP_PL1 + 1] = p[FP_PL1 + 2] = 50;
-    p[FP_PL1 + 3] = (uint8_t)clampi(from, 0, 99);
-    p[FP_PR1] = (uint8_t)clampi(rate, 0, 99);
+    p[FP_PL1 + 3] = (uint8_t)tn_clamp(from, 0, 99);
+    p[FP_PR1] = (uint8_t)tn_clamp(rate, 0, 99);
     p[FP_PR1 + 1] = p[FP_PR1 + 2] = p[FP_PR1 + 3] = 99;
 }
 /* a kick: a sine (or its octave below) falling an octave or two, a modulator's short thump, a click on top */
-static void fm_gen_kick(uint8_t *p, rnd_t *r)
+static void fm_gen_kick(uint8_t *p, tnr_t *r)
 {
     static const int16_t THUMP[3] = {100, 200, 50};
     uint8_t *op;
     p[FP_ALG] = 4;
-    p[FP_FB] = (uint8_t)rnd_below(r, 3);
+    p[FP_FB] = (uint8_t)tnr_below(r, 3);
     op = fm_op(p, 1);
-    fm_ratio(op, rnd_chance(r, 50) ? 50 : 100);
-    fm_hit_env(op, rnd_in(r, 42, 62));
+    fm_ratio(op, tnr_chance(r, 50) ? 50 : 100);
+    fm_hit_env(op, tnr_in(r, 42, 62));
     op[FP_OL] = 99;
     op = fm_op(p, 2);
-    fm_ratio(op, THUMP[rnd_below(r, 3)]);
-    fm_hit_env(op, rnd_in(r, 68, 90));
-    op[FP_OL] = (uint8_t)rnd_in(r, 45, 78);
+    fm_ratio(op, THUMP[tnr_below(r, 3)]);
+    fm_hit_env(op, tnr_in(r, 68, 90));
+    op[FP_OL] = (uint8_t)tnr_in(r, 45, 78);
     op = fm_op(p, 3);                                   /* the click: a fixed 1 .. 4 kHz, gone at once */
-    fm_fixed(op, 3, rnd_in(r, 0, 60));
-    fm_hit_env(op, rnd_in(r, 86, 96));
-    op[FP_OL] = (uint8_t)rnd_in(r, 45, 72);
+    fm_fixed(op, 3, tnr_in(r, 0, 60));
+    fm_hit_env(op, tnr_in(r, 86, 96));
+    op[FP_OL] = (uint8_t)tnr_in(r, 45, 72);
     op = fm_op(p, 4);
-    fm_fixed(op, 3, rnd_below(r, 100));
-    fm_hit_env(op, rnd_in(r, 86, 96));
-    op[FP_OL] = (uint8_t)rnd_in(r, 55, 90);
+    fm_fixed(op, 3, tnr_below(r, 100));
+    fm_hit_env(op, tnr_in(r, 86, 96));
+    op[FP_OL] = (uint8_t)tnr_in(r, 55, 90);
     fm_op(p, 5)[FP_OL] = 0;
     fm_op(p, 6)[FP_OL] = 0;
-    fm_pitch_drop(p, rnd_in(r, 70, 88), rnd_in(r, 55, 75));
+    fm_pitch_drop(p, tnr_in(r, 70, 88), tnr_in(r, 55, 75));
     p[FP_LAMD] = p[FP_LPMD] = 0;
 }
 /* a snare: a body (two drum modes) and a noise (a fixed high pair with all the feedback) */
-static void fm_gen_snare(uint8_t *p, rnd_t *r)
+static void fm_gen_snare(uint8_t *p, tnr_t *r)
 {
     static const int16_t MODE2[4] = {159, 214, 230, 265};
     uint8_t *op;
@@ -452,44 +452,44 @@ static void fm_gen_snare(uint8_t *p, rnd_t *r)
     p[FP_FB] = 7;
     op = fm_op(p, 1);
     fm_ratio(op, 100);
-    fm_hit_env(op, rnd_in(r, 55, 68));
-    op[FP_OL] = (uint8_t)rnd_in(r, 88, 97);
+    fm_hit_env(op, tnr_in(r, 55, 68));
+    op[FP_OL] = (uint8_t)tnr_in(r, 88, 97);
     op = fm_op(p, 2);
-    fm_ratio(op, rnd_in(r, 150, 250));
-    fm_hit_env(op, rnd_in(r, 72, 90));
-    op[FP_OL] = (uint8_t)rnd_in(r, 40, 66);
+    fm_ratio(op, tnr_in(r, 150, 250));
+    fm_hit_env(op, tnr_in(r, 72, 90));
+    op[FP_OL] = (uint8_t)tnr_in(r, 40, 66);
     op = fm_op(p, 3);
-    fm_ratio(op, MODE2[rnd_below(r, 4)] + rnd_in(r, -3, 3));
-    fm_hit_env(op, rnd_in(r, 58, 72));
-    op[FP_OL] = (uint8_t)rnd_in(r, 68, 85);
+    fm_ratio(op, MODE2[tnr_below(r, 4)] + tnr_in(r, -3, 3));
+    fm_hit_env(op, tnr_in(r, 58, 72));
+    op[FP_OL] = (uint8_t)tnr_in(r, 68, 85);
     fm_op(p, 4)[FP_OL] = 0;
     op = fm_op(p, 5);                                   /* the snares: 2.5 .. 10 kHz, noisy from operator 6 */
-    fm_fixed(op, 3, rnd_in(r, 40, 99));
-    fm_hit_env(op, rnd_in(r, 48, 66));
-    op[FP_OL] = (uint8_t)rnd_in(r, 86, 97);
+    fm_fixed(op, 3, tnr_in(r, 40, 99));
+    fm_hit_env(op, tnr_in(r, 48, 66));
+    op[FP_OL] = (uint8_t)tnr_in(r, 86, 97);
     op = fm_op(p, 6);
-    fm_fixed(op, 3, rnd_below(r, 100));
-    fm_hit_env(op, rnd_in(r, 40, 60));
+    fm_fixed(op, 3, tnr_below(r, 100));
+    fm_hit_env(op, tnr_in(r, 40, 60));
     op[FP_OL] = 99;
-    fm_pitch_drop(p, rnd_in(r, 54, 62), rnd_in(r, 60, 82));
+    fm_pitch_drop(p, tnr_in(r, 54, 62), tnr_in(r, 60, 82));
     p[FP_LAMD] = p[FP_LPMD] = 0;
 }
 /* a hat: three high fixed carriers rung by inharmonic modulators; closed (most) or open */
-static void fm_gen_hat(uint8_t *p, rnd_t *r)
+static void fm_gen_hat(uint8_t *p, tnr_t *r)
 {
-    int n, open = rnd_chance(r, 30), dec = open ? rnd_in(r, 38, 55) : rnd_in(r, 68, 86);
+    int n, open = tnr_chance(r, 30), dec = open ? tnr_in(r, 38, 55) : tnr_in(r, 68, 86);
     p[FP_ALG] = 4;
-    p[FP_FB] = (uint8_t)rnd_in(r, 5, 7);
+    p[FP_FB] = (uint8_t)tnr_in(r, 5, 7);
     for (n = 1; n <= 6; n++) {
         uint8_t *op = fm_op(p, n);
         if (n & 1) {
-            fm_fixed(op, 3, rnd_in(r, 50, 99));
-            fm_hit_env(op, dec + rnd_in(r, -4, 4));
-            op[FP_OL] = (uint8_t)(n == 1 ? 99 : rnd_in(r, 80, 95));
+            fm_fixed(op, 3, tnr_in(r, 50, 99));
+            fm_hit_env(op, dec + tnr_in(r, -4, 4));
+            op[FP_OL] = (uint8_t)(n == 1 ? 99 : tnr_in(r, 80, 95));
         } else {
-            fm_fixed(op, 3, rnd_below(r, 100));
-            fm_hit_env(op, dec - rnd_in(r, 0, 10));
-            op[FP_OL] = (uint8_t)rnd_in(r, 85, 99);
+            fm_fixed(op, 3, tnr_below(r, 100));
+            fm_hit_env(op, dec - tnr_in(r, 0, 10));
+            op[FP_OL] = (uint8_t)tnr_in(r, 85, 99);
         }
     }
     fm_pitch_drop(p, 50, 99);
@@ -502,7 +502,7 @@ static const char *const FMF_NAME[FMF_N] = {"KICK", "SNARE", "HAT", "IMPACT", "M
 static const char *const FMF_ABBR[FMF_N] = {"KI", "SN", "HH", "IM", "ML", "PL", "BL", "DR", "NZ"};
 
 /* a patch of family f from r, on path */
-static void fm_generate(uint8_t *p, uint32_t f, uint32_t path, rnd_t *r)
+static void fm_generate(uint8_t *p, uint32_t f, uint32_t path, tnr_t *r)
 {
     int drum = f <= FMF_HAT, struck = f == FMF_IMPACT || f == FMF_MALLET || f == FMF_PLUCK || f == FMF_BELL;
     fm_voice_defaults(p);
@@ -525,14 +525,14 @@ static void fm_generate(uint8_t *p, uint32_t f, uint32_t path, rnd_t *r)
             fm_experimental(p, r);
     } else if (path == PATH_EXP) {                      /* drums: harder, not slower */
         fm_experimental(p, r);
-        p[FP_FB] = (uint8_t)clampi(p[FP_FB] + 2, 0, 7);
+        p[FP_FB] = (uint8_t)tn_clamp(p[FP_FB] + 2, 0, 7);
     } else if (path == PATH_AMBIENT) {                  /* drums: softer, a little longer */
         int n;
         for (n = 1; n <= 6; n++) {
             uint8_t *op = fm_op(p, n);
-            op[FP_R1 + 1] = (uint8_t)clampi(op[FP_R1 + 1] - rnd_in(r, 3, 9), 0, 99);
+            op[FP_R1 + 1] = (uint8_t)tn_clamp(op[FP_R1 + 1] - tnr_in(r, 3, 9), 0, 99);
             if (!fm_is_carrier(p, n))
-                op[FP_OL] = (uint8_t)clampi(op[FP_OL] - rnd_in(r, 4, 12), 0, 99);
+                op[FP_OL] = (uint8_t)tn_clamp(op[FP_OL] - tnr_in(r, 4, 12), 0, 99);
         }
     }
     {
@@ -684,40 +684,40 @@ static const char *gn_fam_name(uint32_t e, uint32_t f)
 #endif
     return e == ENGI_FM6 ? FMF_NAME[f % FMF_N] : s && f < s->n ? s->f[f].name : "-";
 }
-static void gn_rnd(rnd_t *r)
+static void gn_rnd(tnr_t *r)
 {
-    rnd_seed(r, rng() ^ (fm1_ms * 2654435761u) ^ (++gn_count * 40503u));
+    tnr_seed(r, rng() ^ (fm1_ms * 2654435761u) ^ (++gn_count * 40503u));
 }
 /* a value of lo..hi (a pick: one of pick[]) */
-static int32_t gn_draw(rnd_t *r, int32_t lo, int32_t hi, const uint8_t *pick)
+static int32_t gn_draw(tnr_t *r, int32_t lo, int32_t hi, const uint8_t *pick)
 {
     uint32_t n;
     if (lo != GN_PICK)
-        return lo <= hi ? rnd_in(r, lo, hi) : rnd_in(r, hi, lo);
+        return lo <= hi ? tnr_in(r, lo, hi) : tnr_in(r, hi, lo);
     for (n = 0; n < 4u && pick[n] != X_; n++)
         ;
-    return n ? pick[rnd_below(r, (int32_t)n)] : 0;
+    return n ? pick[tnr_below(r, (int32_t)n)] : 0;
 }
 /* the path on a parameter family's sound: AMBIENT slower attacks, longer tails, more reverb, less drive;
  * EXPERIMENTAL more drive and resonance (the parameters that are, per engine), more delay */
-static void gn_path_params(int16_t *p, uint32_t e, uint32_t path, rnd_t *r, int perc)
+static void gn_path_params(int16_t *p, uint32_t e, uint32_t path, tnr_t *r, int perc)
 {
     if (path == PATH_AMBIENT) {
         if (!perc)
-            p[P_ATK] = (int16_t)clampi(p[P_ATK] + rnd_in(r, 10, 35), 0, 127);
-        p[P_REL] = (int16_t)clampi(p[P_REL] + rnd_in(r, 10, 30), 0, 127);
-        p[P_REV] = (int16_t)clampi(p[P_REV] + rnd_in(r, 15, 35), 0, 127);
+            p[P_ATK] = (int16_t)tn_clamp(p[P_ATK] + tnr_in(r, 10, 35), 0, 127);
+        p[P_REL] = (int16_t)tn_clamp(p[P_REL] + tnr_in(r, 10, 30), 0, 127);
+        p[P_REV] = (int16_t)tn_clamp(p[P_REV] + tnr_in(r, 15, 35), 0, 127);
         p[P_DIST] = (int16_t)(p[P_DIST] / 3);
         if (e == 0u)
             p[P_E0 + 6] = (int16_t)(p[P_E0 + 6] / 2);   /* ANALOG DRV */
     } else if (path == PATH_EXP) {
-        p[P_DIST] = (int16_t)clampi(p[P_DIST] + rnd_in(r, 10, 40), 0, 127);
-        p[P_DLY] = (int16_t)clampi(p[P_DLY] + rnd_in(r, 0, 30), 0, 127);
+        p[P_DIST] = (int16_t)tn_clamp(p[P_DIST] + tnr_in(r, 10, 40), 0, 127);
+        p[P_DLY] = (int16_t)tn_clamp(p[P_DLY] + tnr_in(r, 0, 30), 0, 127);
         if (e == 0u) {
-            p[P_E0 + 5] = (int16_t)clampi(p[P_E0 + 5] + rnd_in(r, 10, 40), 0, 127);   /* RES */
-            p[P_E0 + 6] = (int16_t)clampi(p[P_E0 + 6] + rnd_in(r, 10, 40), 0, 127);   /* DRV */
+            p[P_E0 + 5] = (int16_t)tn_clamp(p[P_E0 + 5] + tnr_in(r, 10, 40), 0, 127);   /* RES */
+            p[P_E0 + 6] = (int16_t)tn_clamp(p[P_E0 + 6] + tnr_in(r, 10, 40), 0, 127);   /* DRV */
         } else if (e == 8u) {
-            p[P_E0 + 6] = (int16_t)clampi(p[P_E0 + 6] + rnd_in(r, 20, 50), 0, 127);   /* GRAIN RAND */
+            p[P_E0 + 6] = (int16_t)tn_clamp(p[P_E0 + 6] + tnr_in(r, 20, 50), 0, 127);   /* GRAIN RAND */
         }
     }
 }
@@ -727,7 +727,7 @@ static void gn_generate(track_t *t, uint32_t f)
 {
     uint32_t tr = trk_index(t) % NTRK, e = t->eng_req % NENGINES, i, path = gn_path[tr] % PATH_N;
     const gn_set_t *s = gn_set(e);
-    rnd_t r;
+    tnr_t r;
     if (f >= gn_nfam(e))
         return;
     gn_rnd(&r);
@@ -741,7 +741,7 @@ static void gn_generate(track_t *t, uint32_t f)
             t->p[i] = TP[i].def;
 #if FELUCCA_CAL
     if (GN_IS_CAL(e)) {                                /* a species, a new seed, the track's path, the macros at 0 */
-        uint32_t seed = (uint32_t)rnd_below(&r, 128 * 128);
+        uint32_t seed = (uint32_t)tnr_below(&r, 128 * 128);
         t->p[P_E0] = (int16_t)f;
         t->p[P_E1] = (int16_t)(seed >> 7);
         t->p[P_E2] = (int16_t)(seed & 127u);
@@ -750,8 +750,8 @@ static void gn_generate(track_t *t, uint32_t f)
             t->p[P_E0 + i] = 0;
         t->p[P_VOICE] = V_LEGATO;
         t->p[P_CHOR] = 10;
-        t->p[P_DLY] = (int16_t)rnd_in(&r, 10, 30);
-        t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? rnd_in(&r, 55, 85) : rnd_in(&r, 30, 60));
+        t->p[P_DLY] = (int16_t)tnr_in(&r, 10, 30);
+        t->p[P_REV] = (int16_t)(path == PATH_AMBIENT ? tnr_in(&r, 55, 85) : tnr_in(&r, 30, 60));
     } else
 #endif
     if (e == ENGI_FM6) {
@@ -765,7 +765,7 @@ static void gn_generate(track_t *t, uint32_t f)
         t->p[P_DIST] = 0;
         t->p[P_CHOR] = (int16_t)(perc ? 0 : 24);
         t->p[P_DLY] = (int16_t)(perc ? 0 : 28);
-        t->p[P_REV] = (int16_t)(perc ? rnd_in(&r, 5, 25) : 36 + (path == PATH_AMBIENT ? 30 : 0));
+        t->p[P_REV] = (int16_t)(perc ? tnr_in(&r, 5, 25) : 36 + (path == PATH_AMBIENT ? 30 : 0));
         fm6_set_patch(tr, p);
         fm6_own_ok &= (uint8_t)~(1u << tr);
         fm6_slot[tr] = FM6_OWN;
@@ -776,18 +776,18 @@ static void gn_generate(track_t *t, uint32_t f)
             const param_desc_t *d = &ENGINES[e]->edit[i];
             int32_t v = gn_draw(&r, F->lo[i], F->hi[i], F->pick);
             if (d->max > d->min)
-                v = clampi(v, d->min, d->max);
+                v = tn_clamp(v, d->min, d->max);
             t->p[P_E0 + i] = (int16_t)v;
         }
-        t->p[P_ATK] = (int16_t)rnd_in(&r, F->env_lo[0], F->env_hi[0]);
-        t->p[P_DEC] = (int16_t)rnd_in(&r, F->env_lo[1], F->env_hi[1]);
-        t->p[P_SUS] = (int16_t)rnd_in(&r, F->env_lo[2], F->env_hi[2]);
-        t->p[P_REL] = (int16_t)rnd_in(&r, F->env_lo[3], F->env_hi[3]);
-        t->p[P_ED_FLT] = (int16_t)rnd_in(&r, F->flt_lo, F->flt_hi);
-        t->p[P_ED_PIT] = (int16_t)rnd_in(&r, F->pit_lo, F->pit_hi);
+        t->p[P_ATK] = (int16_t)tnr_in(&r, F->env_lo[0], F->env_hi[0]);
+        t->p[P_DEC] = (int16_t)tnr_in(&r, F->env_lo[1], F->env_hi[1]);
+        t->p[P_SUS] = (int16_t)tnr_in(&r, F->env_lo[2], F->env_hi[2]);
+        t->p[P_REL] = (int16_t)tnr_in(&r, F->env_lo[3], F->env_hi[3]);
+        t->p[P_ED_FLT] = (int16_t)tnr_in(&r, F->flt_lo, F->flt_hi);
+        t->p[P_ED_PIT] = (int16_t)tnr_in(&r, F->pit_lo, F->pit_hi);
         t->p[P_VOICE] = F->mono ? V_LEGATO : V_POLY;
         for (i = 0; i < 4u; i++)
-            t->p[P_DIST + i] = (int16_t)rnd_in(&r, F->fx_lo[i], F->fx_hi[i]);
+            t->p[P_DIST + i] = (int16_t)tnr_in(&r, F->fx_lo[i], F->fx_hi[i]);
         for (i = 0; i < 2u; i++)
             if (F->xp[i])
                 t->p[F->xp[i]] = F->xv[i];
@@ -807,7 +807,7 @@ static void gn_vary(track_t *t)
     uint32_t tr = trk_index(t) % NTRK, e = t->eng_req % NENGINES, i, path = gn_path[tr] % PATH_N;
     const gn_set_t *s = gn_set(e);
     const gn_fam_t *F = s && gn_fam[tr] < s->n && gn_eng[tr] == e ? &s->f[gn_fam[tr]] : 0;
-    rnd_t r;
+    tnr_t r;
     if (!gn_nfam(e) || !gn_has_var(e))
         return;
     gn_rnd(&r);
@@ -817,7 +817,7 @@ static void gn_vary(track_t *t)
         memcpy(p, fm6_patch[tr], FP_SIZE);
         p[FP_SIZE] = 0;
         fm_mutate1(p, path, &r);
-        if (rnd_chance(&r, 50))
+        if (tnr_chance(&r, 50))
             fm_mutate1(p, path, &r);
         fm6_set_patch(tr, p);
         fm6_own_ok &= (uint8_t)~(1u << tr);
@@ -827,18 +827,18 @@ static void gn_vary(track_t *t)
         for (i = 1; i < 8u; i++) {
             const param_desc_t *d = &ENGINES[e]->edit[i];
             int32_t v = t->p[P_E0 + i], span = d->max - d->min;
-            if (d->fmt == F_ENUM || span <= 0 || !rnd_chance(&r, 34))
+            if (d->fmt == F_ENUM || span <= 0 || !tnr_chance(&r, 34))
                 continue;
             if (F && F->lo[i] != GN_PICK)
                 v = gn_draw(&r, F->lo[i], F->hi[i], F->pick);
             else
-                v += rnd_in(&r, -(span / 8 + 1), span / 8 + 1);
-            t->p[P_E0 + i] = (int16_t)clampi(v, d->min, d->max);
+                v += tnr_in(&r, -(span / 8 + 1), span / 8 + 1);
+            t->p[P_E0 + i] = (int16_t)tn_clamp(v, d->min, d->max);
         }
         for (i = 0; i < 4u; i++)
-            if (rnd_chance(&r, 34)) {
-                int32_t v = F ? rnd_in(&r, F->env_lo[i], F->env_hi[i]) : t->p[P_ATK + i] + rnd_in(&r, -12, 12);
-                t->p[P_ATK + i] = (int16_t)clampi(v, 0, 127);
+            if (tnr_chance(&r, 34)) {
+                int32_t v = F ? tnr_in(&r, F->env_lo[i], F->env_hi[i]) : t->p[P_ATK + i] + tnr_in(&r, -12, 12);
+                t->p[P_ATK + i] = (int16_t)tn_clamp(v, 0, 127);
             }
     }
     motion_undo_done(t);

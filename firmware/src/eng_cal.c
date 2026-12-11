@@ -24,7 +24,7 @@
  * cost is high (Tonitor: about four ANALOG voices): one CALIGULA part with lighter engines on the others. */
 
 #include "cal_tables.h"            /* tools/gen_cal_tables.py */
-#include "gn_rnd.h"                /* rnd_t, clampi, PATH_* (shared with gen.c) */
+#include "gn_rnd.h"                /* tnr_t, tn_clamp, PATH_* (shared with gen.c) */
 
 #define ENGI_CAL 15u
 #define CAL_GEN 1u                 /* Tonitor's generation 1 of CALIGULA: ten species, ten tunings, the hand's phrase */
@@ -171,12 +171,12 @@ typedef struct {
     uint8_t hush;                /* overload (layers.c): its tail, no key on it, let go in ~30 ms */
     uint8_t mstep;               /* where the hand is in its phrase */
     int8_t mac[NMAC];            /* EDIT's macros (layers.c sets them each block; 0: the design as drawn) */
-    rnd_t r;
+    tnr_t r;
 } cal_t;
 
 static int32_t cal_ex(int32_t ms)            /* a per-block factor: e^(-4.6 x 0.7256 / ms), Q16 */
 {
-    return c_expneg((int32_t)(218760u / (uint32_t)clampi(ms, 1, 600000)));
+    return c_expneg((int32_t)(218760u / (uint32_t)tn_clamp(ms, 1, 600000)));
 }
 
 static inline int32_t cal_dec(uint8_t b) { int32_t m = CAL_MULAW_DEC[b & 0x7Fu]; return b & 0x80u ? -m : m; }
@@ -191,7 +191,7 @@ static inline uint8_t cal_enc(int32_t x)
 static void cal_init(cal_t *c, uint32_t seed)
 {
     memset(c, 0, sizeof *c);
-    rnd_seed(&c->r, seed);
+    tnr_seed(&c->r, seed);
     {
         uint32_t i;
         for (i = 0; i < CAL_DLN; i++)
@@ -213,29 +213,29 @@ static void cal_land(cal_t *c, const cal_design_t *d, uint32_t k, int for_good)
     c->ftap[k] = 0;
     if (for_good)
         c->ftime[k] = 0xFFFFu;
-    else if (rnd_q15(&c->r) < d->tap) {
+    else if (tnr_q15(&c->r) < d->tap) {
         c->ftap[k] = 1;
-        c->ftime[k] = (uint16_t)rnd_in(&c->r, 28, 340);           /* 20 .. 250 ms */
+        c->ftime[k] = (uint16_t)tnr_in(&c->r, 28, 340);           /* 20 .. 250 ms */
     } else
-        c->ftime[k] = (uint16_t)clampi(rnd_in(&c->r, d->hold_lo, d->hold_hi) * 1378 / 1000, 30, 0xFFFE);
+        c->ftime[k] = (uint16_t)tn_clamp(tnr_in(&c->r, d->hold_lo, d->hold_hi) * 1378 / 1000, 30, 0xFFFE);
 }
 /* a plate for the next finger: the next of its phrase, if it has one, more often than not (now and then a
  * neighbour instead: a variation); else one it favours more often than not; never one already down */
 static int32_t cal_pick(cal_t *c, const cal_design_t *d)
 {
     uint32_t tries, k;
-    if (d->mlen && (rnd_next(&c->r) & 255u) < d->mfollow) {
+    if (d->mlen && (tnr_next(&c->r) & 255u) < d->mfollow) {
         k = d->motif[c->mstep++ % d->mlen] & 7u;
-        if (rnd_chance(&c->r, 12))
+        if (tnr_chance(&c->r, 12))
             k ^= 1u;                                  /* (the plate beside it) */
         if (!c->gate[k])
             return (int32_t)k;
     }
     for (tries = 0; tries < 12u; tries++) {
-        k = (uint32_t)rnd_below(&c->r, 8);
+        k = (uint32_t)tnr_below(&c->r, 8);
         if (c->gate[k])
             continue;
-        if (tries < 6u && !((d->home >> k) & 1u) && rnd_chance(&c->r, 60))
+        if (tries < 6u && !((d->home >> k) & 1u) && tnr_chance(&c->r, 60))
             continue;
         return (int32_t)k;
     }
@@ -261,16 +261,16 @@ static inline int32_t cal_mac_exp(int32_t m, int32_t oct_q16) { return (int32_t)
 /* the wait to the next finger: irregular, around 1 / touch (exponential: -ln u / rate) */
 static uint32_t cal_wait(cal_t *c, const cal_design_t *d)
 {
-    int32_t mean = (int32_t)(1378u * 256u / (uint32_t)clampi(d->touch, 16, 256 * 40));   /* blocks */
+    int32_t mean = (int32_t)(1378u * 256u / (uint32_t)tn_clamp(d->touch, 16, 256 * 40));   /* blocks */
     if (c->mac[3] && !cal_pulses(d->kind))            /* HAND: busier (shorter waits) or calmer */
-        mean = clampi(c16(mean, cal_mac_exp(-c->mac[3], R16(1.5))), 4, 1378 * 20);
+        mean = tn_clamp(c16(mean, cal_mac_exp(-c->mac[3], R16(1.5))), 4, 1378 * 20);
     if (d->rhythm && d->mlen) {                       /* on the phrase's pulse: long, short, ... a little loose */
         static const uint8_t PULSE[4] = {2, 1, 1, 4};   /* x mean / 2 */
         int32_t w = mean * PULSE[c->mstep % d->mlen] / 2;
-        return (uint32_t)clampi(w + c15(w, rnd_bi(&c->r) / 6), 8, 1378 * 20);
+        return (uint32_t)tn_clamp(w + c15(w, tnr_bi(&c->r) / 6), 8, 1378 * 20);
     }
-    int32_t ln = (int32_t)(((int64_t)(R16(15.0) - c_log2((uint32_t)rnd_in(&c->r, 64, Q15))) * 45426) >> 16);
-    return (uint32_t)clampi(c16(mean, ln), 8, 1378 * 20);
+    int32_t ln = (int32_t)(((int64_t)(R16(15.0) - c_log2((uint32_t)tnr_in(&c->r, 64, Q15))) * 45426) >> 16);
+    return (uint32_t)tn_clamp(c16(mean, ln), 8, 1378 * 20);
 }
 
 /* a key (or the loop: who 2) down on the note: it sounds there; from silence, the hand lands */
@@ -371,7 +371,7 @@ static void cal_hand(cal_t *c, const cal_design_t *d)
             cal_land(c, d, (uint32_t)p, 0);
     } else {                                              /* all down: one lifts (not the last) */
         for (k = 0; k < 8u; k++)
-            if (c->gate[k] && rnd_chance(&c->r, 40)) {
+            if (c->gate[k] && tnr_chance(&c->r, 40)) {
                 c->gate[k] = 0;
                 break;
             }
@@ -409,10 +409,10 @@ static int cal_render(cal_t *c, const cal_design_t *d, int32_t *out)
         return 0;
     if (c->mac[2]) {                                      /* ECHO: the delay wetter and longer; CHAOS: feedback, drive */
         if (cal_echoes(d->kind)) {
-            del_mix = clampi(del_mix + c->mac[2] * (LV(0.45) / MAC_MAX), 0, LV(0.9));
-            del_fb = clampi(del_fb + c->mac[2] * (LV(0.3) / MAC_MAX), 0, LV(0.85));
+            del_mix = tn_clamp(del_mix + c->mac[2] * (LV(0.45) / MAC_MAX), 0, LV(0.9));
+            del_fb = tn_clamp(del_fb + c->mac[2] * (LV(0.3) / MAC_MAX), 0, LV(0.85));
         } else {
-            total_fb = clampi(total_fb + c->mac[2] * (LV(0.45) / MAC_MAX), 0, LV(0.92));
+            total_fb = tn_clamp(total_fb + c->mac[2] * (LV(0.45) / MAC_MAX), 0, LV(0.92));
             drive = c->mac[2] > 0 ? drive + c->mac[2] * (IX(4.0) / MAC_MAX)
                                   : IX(1.0) + c15(drive - IX(1.0), (MAC_MAX + c->mac[2]) * (Q15 / MAC_MAX));
         }
@@ -431,24 +431,24 @@ static int cal_render(cal_t *c, const cal_design_t *d, int32_t *out)
     if (c->awake && c->nheld) {
         cal_hand(c, d);
         for (k = 0; k < 4u; k++) {
-            if ((rnd_next(&c->r) & 1023u) == 0u) {         /* a new place to wander to, now and then */
-                c->wd_t[k] = c15(rnd_bi(&c->r), d->drift);
-                c->ws_t[k] = c15(rnd_bi(&c->r), d->drift);
+            if ((tnr_next(&c->r) & 1023u) == 0u) {         /* a new place to wander to, now and then */
+                c->wd_t[k] = c15(tnr_bi(&c->r), d->drift);
+                c->ws_t[k] = c15(tnr_bi(&c->r), d->drift);
             }
         }
-        if (rnd_q15(&c->r) < (c16(d->burst, c->mac[3] && !cal_pulses(d->kind) ? cal_mac_exp(c->mac[3], R16(1.5)) : Q16) * 95) >> 10) {
+        if (tnr_q15(&c->r) < (c16(d->burst, c->mac[3] && !cal_pulses(d->kind) ? cal_mac_exp(c->mac[3], R16(1.5)) : Q16) * 95) >> 10) {
             /* (bursts: Q8 a second -> a block's chance, Q15; HAND makes them more or fewer) */
-            k = (uint32_t)rnd_below(&c->r, 8);
-            c->burst[k] = (uint16_t)rnd_in(&c->r, 20, 520);   /* 15 .. 380 ms */
+            k = (uint32_t)tnr_below(&c->r, 8);
+            c->burst[k] = (uint16_t)tnr_in(&c->r, 20, 520);   /* 15 .. 380 ms */
         }
-        if (!c->surge_left && rnd_q15(&c->r) < (d->surge * 13) >> 13)   /* surges: Q8 a minute -> a block's, Q15 */
-            c->surge_left = (uint32_t)rnd_in(&c->r, 400, 2800);   /* 0.3 .. 2 s */
+        if (!c->surge_left && tnr_q15(&c->r) < (d->surge * 13) >> 13)   /* surges: Q8 a minute -> a block's, Q15 */
+            c->surge_left = (uint32_t)tnr_in(&c->r, 400, 2800);   /* 0.3 .. 2 s */
     }
     for (k = 0; k < 4u; k++) {
         c->wd[k] += (c->wd_t[k] - c->wd[k]) >> 9;
         c->ws[k] += (c->ws_t[k] - c->ws[k]) >> 9;
-        sharp_drv[k] = IX(1.0) + c15(clampi(d->sharp[k] + c->ws[k] + c->mac[0] * (LV(0.7) / MAC_MAX), 0, Q15), IX(7.0));
-        depth[k] = clampi(d->mod[k] + c->wd[k] + c->mac[1] * (LV(0.6) / MAC_MAX), 0, Q15);
+        sharp_drv[k] = IX(1.0) + c15(tn_clamp(d->sharp[k] + c->ws[k] + c->mac[0] * (LV(0.7) / MAC_MAX), 0, Q15), IX(7.0));
+        depth[k] = tn_clamp(d->mod[k] + c->wd[k] + c->mac[1] * (LV(0.6) / MAC_MAX), 0, Q15);
         depth[k] = c15(depth[k], Q15 - c15(d->lfo_idx[k], Q15 - h));   /* the hyper LFO opens and closes it */
     }
     if (c->surge_left) {                                  /* a surge: feedback and drive up, then back */
@@ -527,7 +527,7 @@ static int cal_render(cal_t *c, const cal_design_t *d, int32_t *out)
                 }
                 m = d->src[k] == CSRC_PARTNER ? c->osc[j ^ 1u] : mod_in[k];
                 m = c15(m, depth[k]);                  /* FM: the increment x (1 + m), m within +-0.95 */
-                m = clampi(m, -31130, 31130);
+                m = tn_clamp(m, -31130, 31130);
                 inc = (uint32_t)((int64_t)inc + (((int64_t)inc * m) >> 15));
                 c->ph[j] += inc;
                 t = (int32_t)(c->ph[j] >> 16);            /* a triangle, -Q15 .. Q15 */
@@ -549,7 +549,7 @@ static int cal_render(cal_t *c, const cal_design_t *d, int32_t *out)
             for (k = 0; k < 2u; k++) {
                 int32_t tq = d->del_src ? (d->del_t[k] << 8) + c15(mod, d->del_t[k] << 7) : del_tq[k];   /* Q8 */
                 int32_t ti = tq >> 8, fr = tq & 255, r0, r1, a0, a1;
-                ti = clampi(ti, 2, (int32_t)CAL_DLN - 3);
+                ti = tn_clamp(ti, 2, (int32_t)CAL_DLN - 3);
                 r0 = (int32_t)c->dw - ti;
                 if (r0 < 0)
                     r0 += CAL_DLN;
@@ -608,88 +608,88 @@ static const uint8_t CSET_W1[3][CSET_N1] = {{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, {3, 
 
 /* generation 1: the four new species made what they are; a phrase for the hand; a bed that never goes; no harsh
  * pair on AMBIENT */
-static void cal_care1(cal_design_t *d, uint32_t kind, uint32_t path, rnd_t *r)
+static void cal_care1(cal_design_t *d, uint32_t kind, uint32_t path, tnr_t *r)
 {
     uint32_t k;
     switch (kind) {
     case CS_LITANY:                                   /* a slow choir: unisons beating, nothing sharp */
         for (k = 0; k < 4u; k++) {
-            d->att[k] = rnd_in(r, 800, 3000);
-            d->rel[k] = rnd_in(r, 4000, 9000);
-            d->sharp[k] = rnd_in(r, 0, LV(0.2));
-            d->mod[k] = rnd_in(r, 0, LV(0.25));
+            d->att[k] = tnr_in(r, 800, 3000);
+            d->rel[k] = tnr_in(r, 4000, 9000);
+            d->sharp[k] = tnr_in(r, 0, LV(0.2));
+            d->mod[k] = tnr_in(r, 0, LV(0.25));
         }
-        d->hold[0] = rnd_in(r, LV(0.3), LV(0.6));
-        d->hold[1] = rnd_in(r, LV(0.3), LV(0.6));
+        d->hold[0] = tnr_in(r, LV(0.3), LV(0.6));
+        d->hold[1] = tnr_in(r, LV(0.3), LV(0.6));
         d->gate_pairs = 0;
-        d->lfo_a = rnd_in(r, H16(0.05), H16(0.4));
-        d->burst = rnd_in(r, 0, 128);
-        d->surge = rnd_in(r, 0, 256);
-        d->drive = rnd_in(r, IX(1.0), IX(1.5));
-        d->total_fb = rnd_in(r, LV(0.05), LV(0.25));
-        d->del_mix = rnd_in(r, LV(0.2), LV(0.4));
-        d->touch = rnd_in(r, 40, 110);
-        d->hold_lo = 3000, d->hold_hi = 9000, d->tap = 0, d->fingers = (uint8_t)rnd_in(r, 3, 4);
+        d->lfo_a = tnr_in(r, H16(0.05), H16(0.4));
+        d->burst = tnr_in(r, 0, 128);
+        d->surge = tnr_in(r, 0, 256);
+        d->drive = tnr_in(r, IX(1.0), IX(1.5));
+        d->total_fb = tnr_in(r, LV(0.05), LV(0.25));
+        d->del_mix = tnr_in(r, LV(0.2), LV(0.4));
+        d->touch = tnr_in(r, 40, 110);
+        d->hold_lo = 3000, d->hold_hi = 9000, d->tap = 0, d->fingers = (uint8_t)tnr_in(r, 3, 4);
         break;
     case CS_UNDERTOW:                                 /* deep, slow, the feedback and the delay pulling it under */
         for (k = 0; k < 4u; k++) {
-            d->att[k] = rnd_in(r, 400, 2500);
-            d->rel[k] = rnd_in(r, 3000, 9000);
-            d->sharp[k] = rnd_in(r, LV(0.2), LV(0.5));
+            d->att[k] = tnr_in(r, 400, 2500);
+            d->rel[k] = tnr_in(r, 3000, 9000);
+            d->sharp[k] = tnr_in(r, LV(0.2), LV(0.5));
         }
-        d->total_fb = rnd_in(r, LV(0.4), LV(0.75));
+        d->total_fb = tnr_in(r, LV(0.4), LV(0.75));
         d->del_src = 1;
-        d->del_mod = rnd_in(r, LV(0.15), LV(0.4));
-        d->del_fb = rnd_in(r, LV(0.5), LV(0.75));
-        d->drive = rnd_in(r, IX(1.5), IX(3.0));
-        d->surge = rnd_in(r, 256 * 2, 256 * 5);
-        d->burst = rnd_in(r, 0, 128);
-        d->touch = rnd_in(r, 50, 120);
-        d->hold_lo = 2000, d->hold_hi = 8000, d->tap = LV(0.05), d->fingers = (uint8_t)rnd_in(r, 2, 3);
+        d->del_mod = tnr_in(r, LV(0.15), LV(0.4));
+        d->del_fb = tnr_in(r, LV(0.5), LV(0.75));
+        d->drive = tnr_in(r, IX(1.5), IX(3.0));
+        d->surge = tnr_in(r, 256 * 2, 256 * 5);
+        d->burst = tnr_in(r, 0, 128);
+        d->touch = tnr_in(r, 50, 120);
+        d->hold_lo = 2000, d->hold_hi = 8000, d->tap = LV(0.05), d->fingers = (uint8_t)tnr_in(r, 2, 3);
         break;
     case CS_WIRE:                                     /* high, sharp, a quick hand tapping */
         for (k = 0; k < 4u; k++) {
-            d->att[k] = rnd_in(r, 5, 60);
-            d->rel[k] = rnd_in(r, 80, 600);
-            d->sharp[k] = rnd_in(r, LV(0.7), Q15);
-            d->mod[k] = rnd_in(r, LV(0.6), Q15);
+            d->att[k] = tnr_in(r, 5, 60);
+            d->rel[k] = tnr_in(r, 80, 600);
+            d->sharp[k] = tnr_in(r, LV(0.7), Q15);
+            d->mod[k] = tnr_in(r, LV(0.6), Q15);
         }
-        d->lfo_a = rnd_in(r, H16(3.0), H16(11.0));
+        d->lfo_a = tnr_in(r, H16(3.0), H16(11.0));
         d->lfo_sq = 1;
-        d->gate_pairs = (uint8_t)(1 + rnd_below(r, 14));
-        d->gate_depth = rnd_in(r, LV(0.6), Q15);
-        d->burst = rnd_in(r, 256 * 3, 256 * 8);
-        d->touch = rnd_in(r, 1000, 2500);
-        d->hold_lo = 40, d->hold_hi = 300, d->tap = LV(0.8), d->fingers = (uint8_t)rnd_in(r, 4, 6);
+        d->gate_pairs = (uint8_t)(1 + tnr_below(r, 14));
+        d->gate_depth = tnr_in(r, LV(0.6), Q15);
+        d->burst = tnr_in(r, 256 * 3, 256 * 8);
+        d->touch = tnr_in(r, 1000, 2500);
+        d->hold_lo = 40, d->hold_hi = 300, d->tap = LV(0.8), d->fingers = (uint8_t)tnr_in(r, 4, 6);
         break;
     case CS_MOTH:                                     /* soft wings: triangles fluttering through the gates */
         for (k = 0; k < 4u; k++) {
-            d->sharp[k] = rnd_in(r, 0, LV(0.3));
-            d->mod[k] = rnd_in(r, LV(0.2), LV(0.5));
+            d->sharp[k] = tnr_in(r, 0, LV(0.3));
+            d->mod[k] = tnr_in(r, LV(0.2), LV(0.5));
         }
-        d->lfo_a = rnd_in(r, H16(1.5), H16(6.0));
+        d->lfo_a = tnr_in(r, H16(1.5), H16(6.0));
         d->lfo_sq = 1;
-        d->gate_pairs = (uint8_t)(3 + rnd_below(r, 12));
-        d->gate_depth = rnd_in(r, LV(0.5), LV(0.9));
-        d->burst = rnd_in(r, 128, 512);
-        d->touch = rnd_in(r, 200, 500);
+        d->gate_pairs = (uint8_t)(3 + tnr_below(r, 12));
+        d->gate_depth = tnr_in(r, LV(0.5), LV(0.9));
+        d->burst = tnr_in(r, 128, 512);
+        d->touch = tnr_in(r, 200, 500);
         d->hold_lo = 300, d->hold_hi = 1500, d->tap = LV(0.3), d->fingers = 3;
         break;
     default:
         break;
     }
     if (kind >= CS_N0)
-        d->lfo_b = c16(d->lfo_a, rnd_in(r, R16(0.37), R16(2.71)));
+        d->lfo_b = c16(d->lfo_a, tnr_in(r, R16(0.37), R16(2.71)));
     /* a phrase: two to four plates it comes back to, sometimes on a pulse (always for the new species but WIRE) */
-    if ((kind >= CS_N0 && kind != CS_WIRE) || rnd_chance(r, 50)) {
-        d->mlen = (uint8_t)rnd_in(r, 2, 4);
+    if ((kind >= CS_N0 && kind != CS_WIRE) || tnr_chance(r, 50)) {
+        d->mlen = (uint8_t)tnr_in(r, 2, 4);
         for (k = 0; k < 4u; k++)
-            d->motif[k] = (uint8_t)rnd_below(r, 8);
-        d->mfollow = (uint8_t)rnd_in(r, 150, 230);
-        d->rhythm = (uint8_t)(kind == CS_MOTH || rnd_chance(r, 45));
+            d->motif[k] = (uint8_t)tnr_below(r, 8);
+        d->mfollow = (uint8_t)tnr_in(r, 150, 230);
+        d->rhythm = (uint8_t)(kind == CS_MOTH || tnr_chance(r, 45));
     }
     if ((d->gate_pairs & 15u) == 15u)                /* a pair the gates never close on: the bed */
-        d->gate_pairs = (uint8_t)(15u & ~(1u << rnd_below(r, 4)));
+        d->gate_pairs = (uint8_t)(15u & ~(1u << tnr_below(r, 4)));
     if (path == PATH_AMBIENT)                         /* sharp and deeply modulated together grates */
         for (k = 0; k < 4u; k++)
             if (d->sharp[k] > LV(0.5) && d->mod[k] > LV(0.5))
@@ -698,14 +698,14 @@ static void cal_care1(cal_design_t *d, uint32_t kind, uint32_t path, rnd_t *r)
 
 static void cal_design(cal_design_t *d, int32_t kind, uint32_t seed, uint32_t path, uint32_t gen)
 {
-    rnd_t rr, *r = &rr;
+    tnr_t rr, *r = &rr;
     uint32_t k, set;
     path = path < PATH_N ? path : PATH_OPEN;
-    rnd_seed(r, seed ^ 0xCA11u);
+    tnr_seed(r, seed ^ 0xCA11u);
     {   /* (the family drawn always, a family given or not: the seed and the family then make the sound again, however
          * the family was come to -- SHIFT + PRESETS, a preset, a session) */
-        int32_t drawn = gen == 0u ? (path == PATH_OPEN ? rnd_below(r, CS_N0) : (int32_t)rnd_weighted(r, CS_W[path], CS_N0))
-                                  : (int32_t)rnd_weighted(r, CS_W1[path], CS_N);
+        int32_t drawn = gen == 0u ? (path == PATH_OPEN ? tnr_below(r, CS_N0) : (int32_t)tnr_weighted(r, CS_W[path], CS_N0))
+                                  : (int32_t)tnr_weighted(r, CS_W1[path], CS_N);
         if (kind < 0 || kind >= CS_N)
             kind = drawn;
     }
@@ -716,108 +716,108 @@ static void cal_design(cal_design_t *d, int32_t kind, uint32_t seed, uint32_t pa
     d->gen = (uint8_t)gen;
     /* the tuning: a set of intervals from the root, each pair detuned against itself (it beats) */
     if (gen == 0u)
-        set = path == PATH_OPEN ? (uint32_t)rnd_below(r, 6) : rnd_weighted(r, CSET_W[path], 6);
+        set = path == PATH_OPEN ? (uint32_t)tnr_below(r, 6) : tnr_weighted(r, CSET_W[path], 6);
     else if (kind == CS_LITANY)
-        set = rnd_chance(r, 50) ? 4u : rnd_chance(r, 50) ? 0u : 7u;   /* unisons, pillars, the minor seventh */
+        set = tnr_chance(r, 50) ? 4u : tnr_chance(r, 50) ? 0u : 7u;   /* unisons, pillars, the minor seventh */
     else if (kind == CS_UNDERTOW)
-        set = rnd_chance(r, 50) ? 2u : 8u;                            /* the depths, open fifths */
+        set = tnr_chance(r, 50) ? 2u : 8u;                            /* the depths, open fifths */
     else if (kind == CS_WIRE)
-        set = rnd_chance(r, 40) ? 1u : rnd_chance(r, 50) ? 5u : 9u;   /* clusters, tritones, quarter tones */
+        set = tnr_chance(r, 40) ? 1u : tnr_chance(r, 50) ? 5u : 9u;   /* clusters, tritones, quarter tones */
     else
-        set = rnd_weighted(r, CSET_W1[path], CSET_N1);
+        set = tnr_weighted(r, CSET_W1[path], CSET_N1);
     for (k = 0; k < 8u; k++) {
         int32_t semis = CAL_SETS[set][k], cents;
         if (kind == CS_CARRION || kind == CS_SPORE || kind == CS_UNDERTOW)
             semis -= 12;
         if (kind == CS_WIRE)
             semis += 12;
-        cents = (k & 1u) ? rnd_in(r, 3, kind == CS_THORN || kind == CS_RUST ? 40 : 18) : rnd_in(r, -4, 4);
-        if (rnd_chance(r, 50))
+        cents = (k & 1u) ? tnr_in(r, 3, kind == CS_THORN || kind == CS_RUST ? 40 : 18) : tnr_in(r, -4, 4);
+        if (tnr_chance(r, 50))
             cents = -cents;
         d->tune[k] = (int16_t)(semis * 16 + cents * 16 / 100 + (set == 9u && (k & 1u) ? 8 : 0));
     }
     for (k = 0; k < 4u; k++) {
-        int slow = rnd_chance(r, kind == CS_HIVE || kind == CS_THORN ? 30 : 75);
-        d->att[k] = slow ? rnd_in(r, 200, 3000) : rnd_in(r, 5, 100);
-        d->rel[k] = slow ? rnd_in(r, 2000, 9000) : rnd_in(r, 80, 900);
-        d->sharp[k] = rnd_in(r, 0, kind == CS_VEIL ? LV(0.25) : kind == CS_THORN || kind == CS_RUST ? Q15 : LV(0.7));
-        d->mod[k] = rnd_in(r, kind == CS_VEIL ? 0 : LV(0.1), kind == CS_VEIL ? LV(0.3) : kind == CS_THORN ? Q15 : LV(0.75));
-        d->src[k] = (uint8_t)rnd_below(r, 4);
-        d->lfo_idx[k] = rnd_in(r, 0, LV(0.9));
+        int slow = tnr_chance(r, kind == CS_HIVE || kind == CS_THORN ? 30 : 75);
+        d->att[k] = slow ? tnr_in(r, 200, 3000) : tnr_in(r, 5, 100);
+        d->rel[k] = slow ? tnr_in(r, 2000, 9000) : tnr_in(r, 80, 900);
+        d->sharp[k] = tnr_in(r, 0, kind == CS_VEIL ? LV(0.25) : kind == CS_THORN || kind == CS_RUST ? Q15 : LV(0.7));
+        d->mod[k] = tnr_in(r, kind == CS_VEIL ? 0 : LV(0.1), kind == CS_VEIL ? LV(0.3) : kind == CS_THORN ? Q15 : LV(0.75));
+        d->src[k] = (uint8_t)tnr_below(r, 4);
+        d->lfo_idx[k] = tnr_in(r, 0, LV(0.9));
     }
-    d->hold[0] = rnd_chance(r, 60) ? rnd_in(r, LV(0.15), LV(0.6)) : 0;
-    d->hold[1] = rnd_chance(r, 60) ? rnd_in(r, LV(0.15), LV(0.6)) : 0;
+    d->hold[0] = tnr_chance(r, 60) ? tnr_in(r, LV(0.15), LV(0.6)) : 0;
+    d->hold[1] = tnr_chance(r, 60) ? tnr_in(r, LV(0.15), LV(0.6)) : 0;
     /* the hyper LFO: slow and breathing, or quick and rhythmic (the hive), the two never in step */
-    if (kind == CS_HIVE || (kind == CS_RUST && rnd_chance(r, 50))) {
-        d->lfo_a = rnd_in(r, H16(2.0), H16(11.0));
+    if (kind == CS_HIVE || (kind == CS_RUST && tnr_chance(r, 50))) {
+        d->lfo_a = tnr_in(r, H16(2.0), H16(11.0));
         d->lfo_sq = 1;
-        d->gate_pairs = (uint8_t)(1 + rnd_below(r, 15));
-        d->gate_depth = rnd_in(r, LV(0.6), Q15);
+        d->gate_pairs = (uint8_t)(1 + tnr_below(r, 15));
+        d->gate_depth = tnr_in(r, LV(0.6), Q15);
     } else {
-        d->lfo_a = rnd_in(r, H16(0.05), H16(1.5));
-        d->lfo_sq = (uint8_t)rnd_chance(r, 35);
-        d->gate_pairs = (uint8_t)(rnd_chance(r, 30) ? 1 + rnd_below(r, 15) : 0);
-        d->gate_depth = rnd_in(r, LV(0.3), LV(0.9));
+        d->lfo_a = tnr_in(r, H16(0.05), H16(1.5));
+        d->lfo_sq = (uint8_t)tnr_chance(r, 35);
+        d->gate_pairs = (uint8_t)(tnr_chance(r, 30) ? 1 + tnr_below(r, 15) : 0);
+        d->gate_depth = tnr_in(r, LV(0.3), LV(0.9));
     }
-    d->lfo_b = c16(d->lfo_a, rnd_in(r, R16(0.37), R16(2.71)));   /* (never a whole ratio, nearly) */
-    d->link = (uint8_t)rnd_below(r, 4);
-    d->vib = rnd_in(r, 0, LV(0.04));
+    d->lfo_b = c16(d->lfo_a, tnr_in(r, R16(0.37), R16(2.71)));   /* (never a whole ratio, nearly) */
+    d->link = (uint8_t)tnr_below(r, 4);
+    d->vib = tnr_in(r, 0, LV(0.04));
     /* the delay: a chorus, a flanger, a warp */
-    d->del_t[0] = rnd_in(r, 20, 700);
-    d->del_t[1] = rnd_in(r, 20, 700);
-    d->del_src = (uint8_t)rnd_chance(r, kind == CS_CARRION || kind == CS_RUST ? 60 : 25);
-    d->del_mod = d->del_src ? rnd_in(r, LV(0.05), LV(0.4)) : rnd_in(r, LV(0.02), LV(0.15));
-    d->del_fb = rnd_in(r, LV(0.1), kind == CS_CARRION ? LV(0.8) : LV(0.6));
-    d->del_mix = rnd_in(r, LV(0.1), LV(0.55));
-    d->drive = rnd_in(r, IX(1.0), kind == CS_THORN || kind == CS_RUST || kind == CS_CARRION ? IX(6.0) : IX(2.0));
-    d->total_fb = rnd_in(r, LV(0.05), kind == CS_CARRION || kind == CS_THORN ? LV(0.9) : LV(0.5));
+    d->del_t[0] = tnr_in(r, 20, 700);
+    d->del_t[1] = tnr_in(r, 20, 700);
+    d->del_src = (uint8_t)tnr_chance(r, kind == CS_CARRION || kind == CS_RUST ? 60 : 25);
+    d->del_mod = d->del_src ? tnr_in(r, LV(0.05), LV(0.4)) : tnr_in(r, LV(0.02), LV(0.15));
+    d->del_fb = tnr_in(r, LV(0.1), kind == CS_CARRION ? LV(0.8) : LV(0.6));
+    d->del_mix = tnr_in(r, LV(0.1), LV(0.55));
+    d->drive = tnr_in(r, IX(1.0), kind == CS_THORN || kind == CS_RUST || kind == CS_CARRION ? IX(6.0) : IX(2.0));
+    d->total_fb = tnr_in(r, LV(0.05), kind == CS_CARRION || kind == CS_THORN ? LV(0.9) : LV(0.5));
     /* its life of its own */
-    d->burst = kind == CS_HIVE || kind == CS_THORN ? rnd_in(r, 256, 256 * 5) : rnd_in(r, 0, 256 * 2);
-    d->surge = kind == CS_CARRION || kind == CS_RUST ? rnd_in(r, 256 * 2, 256 * 10) : rnd_in(r, 0, 256 * 3);
-    d->drift = rnd_in(r, LV(0.1), LV(0.6));
+    d->burst = kind == CS_HIVE || kind == CS_THORN ? tnr_in(r, 256, 256 * 5) : tnr_in(r, 0, 256 * 2);
+    d->surge = kind == CS_CARRION || kind == CS_RUST ? tnr_in(r, 256 * 2, 256 * 10) : tnr_in(r, 0, 256 * 3);
+    d->drift = tnr_in(r, LV(0.1), LV(0.6));
     d->out = IX(1.0);
     /* the hand: how a player of this species would touch the plates */
     switch (kind) {
     case CS_SPORE:
-        d->touch = rnd_in(r, 50, 160);            /* 0.2 .. 0.6 a second */
-        d->hold_lo = 2000, d->hold_hi = 8000, d->tap = LV(0.05), d->fingers = (uint8_t)rnd_in(r, 2, 4);
+        d->touch = tnr_in(r, 50, 160);            /* 0.2 .. 0.6 a second */
+        d->hold_lo = 2000, d->hold_hi = 8000, d->tap = LV(0.05), d->fingers = (uint8_t)tnr_in(r, 2, 4);
         break;
     case CS_THORN:
-        d->touch = rnd_in(r, 380, 1000);
-        d->hold_lo = 200, d->hold_hi = 1500, d->tap = LV(0.4), d->fingers = (uint8_t)rnd_in(r, 3, 5);
+        d->touch = tnr_in(r, 380, 1000);
+        d->hold_lo = 200, d->hold_hi = 1500, d->tap = LV(0.4), d->fingers = (uint8_t)tnr_in(r, 3, 5);
         break;
     case CS_HIVE:
-        d->touch = rnd_in(r, 770, 2050);
+        d->touch = tnr_in(r, 770, 2050);
         d->hold_lo = 50, d->hold_hi = 400, d->tap = LV(0.7), d->fingers = 4;
         break;
     case CS_CARRION:
-        d->touch = rnd_in(r, 80, 260);
+        d->touch = tnr_in(r, 80, 260);
         d->hold_lo = 1000, d->hold_hi = 6000, d->tap = LV(0.15), d->fingers = 3;
         break;
     case CS_VEIL:
-        d->touch = rnd_in(r, 50, 130);
-        d->hold_lo = 3000, d->hold_hi = 10000, d->tap = 0, d->fingers = (uint8_t)rnd_in(r, 2, 3);
+        d->touch = tnr_in(r, 50, 130);
+        d->hold_lo = 3000, d->hold_hi = 10000, d->tap = 0, d->fingers = (uint8_t)tnr_in(r, 2, 3);
         break;
     default:   /* RUST */
-        d->touch = rnd_in(r, 260, 770);
+        d->touch = tnr_in(r, 260, 770);
         d->hold_lo = 300, d->hold_hi = 3000, d->tap = LV(0.3), d->fingers = 4;
         break;
     }
     d->home = 0;
-    for (k = rnd_in(r, 1, 3); k; k--)
-        d->home |= (uint8_t)(1u << rnd_below(r, 8));
-    d->first = (uint8_t)rnd_in(r, 1, 3);
+    for (k = tnr_in(r, 1, 3); k; k--)
+        d->home |= (uint8_t)(1u << tnr_below(r, 8));
+    d->first = (uint8_t)tnr_in(r, 1, 3);
     if (gen >= 1u)
         cal_care1(d, (uint32_t)kind, path, r);
     if (path == PATH_AMBIENT) {
         for (k = 0; k < 4u; k++) {
-            if (d->att[k] < 200 && rnd_chance(r, 60)) {   /* most pairs swell */
-                d->att[k] = rnd_in(r, 300, 2500);
-                d->rel[k] = rnd_in(r, 2500, 9000);
+            if (d->att[k] < 200 && tnr_chance(r, 60)) {   /* most pairs swell */
+                d->att[k] = tnr_in(r, 300, 2500);
+                d->rel[k] = tnr_in(r, 2500, 9000);
             }
             d->sharp[k] = c15(d->sharp[k], LV(0.6));
         }
-        d->drive = clampi(d->drive, IX(1.0), IX(2.5));
+        d->drive = tn_clamp(d->drive, IX(1.0), IX(2.5));
         d->total_fb = c15(d->total_fb, LV(0.75));
         d->burst = c15(d->burst, LV(0.4));
         d->surge = c15(d->surge, LV(0.4));
@@ -827,8 +827,8 @@ static void cal_design(cal_design_t *d, int32_t kind, uint32_t seed, uint32_t pa
         d->tap = c15(d->tap, LV(0.5));
     } else if (path == PATH_EXP) {
         for (k = 0; k < 4u; k++)
-            d->sharp[k] = clampi(d->sharp[k], LV(0.3), Q15);
-        d->drive = clampi(d->drive + IX(1.0), IX(1.0), IX(7.0));
+            d->sharp[k] = tn_clamp(d->sharp[k], LV(0.3), Q15);
+        d->drive = tn_clamp(d->drive + IX(1.0), IX(1.0), IX(7.0));
         d->burst += d->burst / 2 + 128;
         d->surge += d->surge / 2;
         d->touch += d->touch / 3;
@@ -866,7 +866,7 @@ static void cal_block(track_t *t)
     cal_design(&cal_des[p][s], (int32_t)((uint32_t)t->p[P_E0] % CS_N),
                ((uint32_t)t->p[P_E1] & 127u) << 7 | ((uint32_t)t->p[P_E2] & 127u), (uint32_t)t->p[P_E3] % PATH_N, CAL_GEN);
     for (k = 0; k < 4u; k++)                           /* Felucca: tails at most 6 s to -40 dB (Tonitor's go to 9 s): */
-        cal_des[p][s].rel[k] = clampi(cal_des[p][s].rel[k], 1, 6000);   /* a part's voice ends within 12 s */
+        cal_des[p][s].rel[k] = tn_clamp(cal_des[p][s].rel[k], 1, 6000);   /* a part's voice ends within 12 s */
     cal_des[p][s].out = IX(1.0);                       /* (until measured: cal_poll) */
     cal_cur[p] = (uint8_t)s;
     cal_key[p] = key;
@@ -888,13 +888,13 @@ static void cal_render_v(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
         c->nheld = 0;
         cal_lift(c);
     }
-    c->base_t = clampi(m->pitch16, 0, 2047 - 31 * 16);
+    c->base_t = tn_clamp(m->pitch16, 0, 2047 - 31 * 16);
     for (k = 0; k < NMAC; k++)
-        c->mac[k] = (int8_t)clampi(t->p[P_E4 + k], -MAC_MAX, MAC_MAX - 1);
+        c->mac[k] = (int8_t)tn_clamp(t->p[P_E4 + k], -MAC_MAX, MAC_MAX - 1);
     if (!cal_render(c, d, buf))
         return;
     for (i = 0; i < n && i < CTL; i++)
-        out[i] += voice_amp(clampi(buf[i], -32767, 32767), m, i);
+        out[i] += voice_amp(tn_clamp(buf[i], -32767, 32767), m, i);
 }
 static int cal_done(track_t *t, voice_t *v) { return !v->gate && !cal_of(t)->live; }
 
@@ -974,7 +974,7 @@ static void cal_measure_start(uint32_t p)
 {
     cal_design_t *d = &cal_des[p][cal_cur[p] & 1u];
     memset(&cal_probe, 0, sizeof cal_probe);
-    rnd_seed(&cal_probe.r, d->seed ^ 0x51u);
+    tnr_seed(&cal_probe.r, d->seed ^ 0x51u);
     cal_note_on(&cal_probe, d, 48, 1u);
     d->rsv1 = 1u;                                      /* (rsv1: measured, or being measured) */
     cal_m.part = (int8_t)p;
@@ -1017,7 +1017,7 @@ static void cal_measure_step(void)
     {
         uint32_t root = cal_m.nwin ? cal_isqrt((uint32_t)cal_mwin[cal_m.nwin * 3u / 4u]) : 0;
         int32_t g = root ? (int32_t)(1677722u / root) : 4096 * 8;
-        d->out = clampi(g, 300, 4096 * 8);
+        d->out = tn_clamp(g, 300, 4096 * 8);
     }
     cal_m.part = -1;
 }
