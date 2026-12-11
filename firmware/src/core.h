@@ -25,6 +25,10 @@
                                   * (not in PRESETS, the EDIT layer or the ENG knob). Its code stays: GRAIN reads its
                                   * sample sets, and a SAMPLE sound in an old project or user preset still plays */
 #endif
+#ifndef FELUCCA_GRAIN_SYNTH
+#define FELUCCA_GRAIN_SYNTH 1    /* Felucca_Daniel: the sample sets are synthesised (tools/gen_samples.py SYNTH_SETS: FMBEL SAWST
+                                  * VOX NOISE GLASS), GRAIN's sources; 0 = the CC0 recordings (set it for the build too) */
+#endif
 #ifndef FELUCCA_CPU2
 #define FELUCCA_CPU2 1           /* the second core (src/felucca.c): 1 = built in, MENU > 2ND CORE ON lets it render
                                   * some parts; 0 = none of it */

@@ -49,6 +49,7 @@ inputs skip the slow pitch detection.
 import hashlib
 import math
 import os
+import random
 import re
 import struct
 import subprocess
@@ -71,6 +72,11 @@ TR = 22050                                   # stored sample rate
 # ("alias": the set named). PERC (the GM kit) was removed (66 KB); its index 4 stays, an alias of
 # PIANO too (PERC_SLOT; its sounds load as the DRUM engine)
 CC0_SETS = [("PIANO", "oneshot"), ("PIANO", "alias"), ("FLUTE", "sus"), ("SAX", "sus"), ("PIANO", "alias")]
+# Felucca_Daniel: GRAIN's sources are synthesised here instead of the CC0 recordings (FELUCCA_GRAIN_SYNTH, on unless
+# 0): five sets in the five indices, no alias, USR1-3 where they were. Two zones each (C3, C5), 0.9 s at TR
+SYNTH_SETS = ["FMBEL", "SAWST", "VOX", "NOISE", "GLASS"]
+SYNTH_ROOTS = (48, 72)
+SYNTH_LEN = 0.9
 PERC_SLOT = 4                                # core.h SMP_SET_PERC: SAMPLE's factory presets end before it
 MEASURED_TUNING = ()                         # sets whose recordings are not at A440 (was TRANH, ~+35 ct)
 
@@ -104,6 +110,84 @@ SET_KEEP = {"PIANO": 0.75}
 SET_FADE = {"PIANO": 0.15}
 
 _wavs = {}
+
+
+def synth_on():
+    """GRAIN's synthesised sources replace the CC0 sets (Felucca_Daniel; FELUCCA_GRAIN_SYNTH=0: the CC0 sets)"""
+    return os.environ.get("FELUCCA_GRAIN_SYNTH", "1") != "0"
+
+
+def _fade(x, fin, fout):
+    """a short linear fade-in and a raised-cosine fade-out (no click at either end of a zone)"""
+    n = len(x)
+    for i in range(min(fin, n)):
+        x[i] *= i / fin
+    for i in range(min(fout, n)):
+        x[n - 1 - i] *= 0.5 - 0.5 * math.cos(math.pi * i / fout)
+    return x
+
+
+def _svf_bp(x, fc, q):
+    """a band-pass state-variable filter, fc a list (per sample) or a number"""
+    lo = bp = 0.0
+    out = []
+    for i, v in enumerate(x):
+        f = 2.0 * math.sin(math.pi * min(fc[i] if isinstance(fc, list) else fc, TR * 0.22) / TR)
+        hp = v - lo - bp / q
+        bp += f * hp
+        lo += f * bp
+        out.append(bp)
+    return out
+
+
+def synth_zone(name, midi):
+    """one zone of a synthesised set: SYNTH_LEN s at TR, pitched at midi (float samples, any level)"""
+    n = int(SYNTH_LEN * TR)
+    f = 440.0 * 2 ** ((midi - 69) / 12)
+    rng = random.Random(midi * 7919 + sum(map(ord, name)))   # (fixed: the same bytes every build)
+    tw = 2 * math.pi / TR
+    x = [0.0] * n
+    if name == "FMBEL":                          # FM bell: modulator at 3.5 x, its index falling, long decay
+        for i in range(n):
+            t = i / TR
+            idx = 0.6 + 4.0 * math.exp(-t / 0.12)
+            x[i] = math.sin(tw * f * i + idx * math.sin(tw * f * 3.5 * i)) * math.exp(-t / 0.45)
+    elif name == "SAWST":                        # five band-limited saws, detuned up to +-9 cents, sustained
+        for d in (-9, -4, 0, 4, 9):
+            fd = f * 2 ** (d / 1200)
+            ph = rng.random() * 2 * math.pi
+            for k in range(1, int(TR * 0.45 / fd) + 1):
+                a, w = 1.0 / k, tw * fd * k
+                for i in range(n):
+                    x[i] += a * math.sin(w * i + ph * k)
+    elif name == "VOX":                          # harmonics falling 6 dB / oct, shaped by three formants, 'aa' -> 'oo'
+        fa, fo = (730, 1090, 2440), (450, 800, 2830)
+        K = int(TR * 0.45 / f)
+        blk = 64
+        for i0 in range(0, n, blk):
+            m = i0 / n                           # 0 'aa' .. 1 'oo'
+            fm = [fa[j] + (fo[j] - fa[j]) * m for j in range(3)]
+            vib = 1 + 0.006 * math.sin(2 * math.pi * 5.2 * i0 / TR)
+            for k in range(1, K + 1):
+                h = f * k
+                g = sum(math.exp(-((h - c) / (60 + 0.06 * c)) ** 2) * (1.0, 0.6, 0.25)[j] for j, c in enumerate(fm))
+                a = g / k + 0.02 / k
+                w = tw * h * vib
+                for i in range(i0, min(n, i0 + blk)):
+                    x[i] += a * math.sin(w * i)
+    elif name == "NOISE":                        # white noise through a resonant band-pass that sweeps 1 -> 6 x the note
+        w = [rng.uniform(-1, 1) for _ in range(n)]
+        fc = [f * (1 + 5 * (0.5 - 0.5 * math.cos(2 * math.pi * i / n))) for i in range(n)]
+        x = _svf_bp(w, fc, 6.0)
+    elif name == "GLASS":                        # a free bar's partials, the high ones bright, each decaying
+        for r, a, tau in ((1.0, 0.5, 0.6), (2.756, 0.8, 0.35), (5.404, 0.6, 0.22), (8.933, 0.45, 0.15),
+                          (13.34, 0.3, 0.1)):
+            fr = f * r
+            if fr >= TR * 0.45:
+                continue
+            for i in range(n):
+                x[i] += a * math.sin(tw * fr * i) * math.exp(-i / TR / tau)
+    return _fade(x, int(0.004 * TR), int(0.05 * TR))
 
 
 def cos_fade(x, fade):
@@ -326,6 +410,17 @@ class Builder:
                                 key=KIT_BASE + k if kind == "kit" else None))
         self.add_set(name, kind, entries)
 
+    def synth_set(self, name):
+        entries = []
+        for midi in SYNTH_ROOTS:
+            x = synth_zone(name, midi)
+            pk = max(1e-9, max(abs(v) for v in x))
+            s = [int(round(v * 30000 / pk)) for v in x]
+            off, st = self.add(s, len(s))
+            entries.append(dict(off=off, n=len(s), ls=len(s), le=len(s), looped=False, sr=TR, root16=midi * 16,
+                                pred=st[0], idx=st[1], key=None))
+        self.add_set(name, "oneshot", entries)
+
     def header(self):
         zones, sets, blob = self.zones, self.sets, self.blob
         L = ["/* generated by tools/gen_samples.py: IMA ADPCM sample sets */", "#pragma once",
@@ -424,7 +519,7 @@ def input_key(have_cc0):
     here = Path(__file__).resolve().parent
     for p in (here / "gen_samples.py", here / "sampleio.py"):
         h.update(p.read_bytes())
-    h.update(repr((sys.version_info[:2], have_cc0, slice_on())).encode())   # sum() differs across versions
+    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), synth_on())).encode())   # sum() differs across versions
     files = sorted(GENDIR.glob("*.wav"))
     if have_cc0:
         files += sorted(CC0.glob("*/*.wav"))
@@ -449,7 +544,10 @@ def main(out):
     except (OSError, ValueError):
         pass
     b = Builder()
-    if have_cc0:
+    if synth_on():                                  # Felucca_Daniel: GRAIN's synthesised sources
+        for name in SYNTH_SETS:
+            b.synth_set(name)
+    elif have_cc0:
         for name, kind in CC0_SETS:
             if kind == "alias":
                 b.alias_set(name)
