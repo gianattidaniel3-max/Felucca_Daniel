@@ -1,0 +1,62 @@
+# Build the firmware package (.fwsc) on every push and keep it as a downloadable artifact.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        run: pip install Pillow fonttools
+
+      - name: Cache JieLi toolchain
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ~/.jieli
+          key: jieli-toolchain-v1
+
+      - name: JieLi toolchain
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: sh tools/get_toolchain.sh
+
+      - name: Cache AC79 SDK files
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/fw-AC79_AIoT_SDK
+          key: ac79-sdk-v1.2.1
+
+      - name: AC79 SDK (only the files the package needs)
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+              https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK
+          git -C ~/fw-AC79_AIoT_SDK sparse-checkout set cpu/wl82/tools
+          ls ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Host tests
+        run: sh tests/run_tests.sh
+        continue-on-error: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: felucca-daniel-${{ github.sha }}
+          path: |
+            build/*.fwsc
+            build/felucca.bin
