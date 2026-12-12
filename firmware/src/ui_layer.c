@@ -630,7 +630,9 @@ static const eqa_set_t EQA[] = {
     {0, NELEM(GN_ANALOG) + 1u, EQA_GN11},
     {9, NELEM(GN_PHYS) + 1u, EQA_GN11},
 #endif
+#if !FELUCCA_VARIANT_B
     {8, NELEM(GN_GRAIN) + 1u, EQA_GN11},
+#endif
 #if FELUCCA_CAL
     {ENGI_CAL, CS_N + 1u, EQA_GN11},                   /* (the ten species and PTH: no VAR) */
     {ENGI_HIVE, NELEM(GN_HIVE) + 1u, EQA_GN11},        /* (Felucca_Daniel, box B: the families and PTH) */

@@ -91,7 +91,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     B_OFF(&ENG_FORMANT),         /* 5 VOICE (eng_formant.c: "voice" is a sounding note in voice.c) */
     B_OFF(&ENG_TRIO),            /* 6 */
     B_OFF(&ENG_WHEEL),           /* 7 */
-    &ENG_GRAIN,                  /* 8 */
+    B_OFF(&ENG_GRAIN),           /* 8 (box B: none, nor its sources: tools/gen_samples.py) */
     B_OFF(&ENG_PHYS),            /* 9 (ENGI_PHYS) */
     &ENG_DRUM,                   /* 10 (ENGI_DRUM) */
     B_OFF(&ENG_NOISE),           /* 11 */
@@ -164,7 +164,7 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_VARIANT_B
-    15, 16, 17, 18, 19, 8, 10,   /* box B (Felucca_Daniel): CALIGULA HIVE RUSSOLO BAYAREA DRUID GRAIN DRUM */
+    15, 16, 17, 18, 19, 10,      /* box B (Felucca_Daniel): CALIGULA HIVE RUSSOLO BAYAREA DRUID DRUM */
 #else
     0,                           /* ANALOG */
     12,                          /* FM6 */
@@ -257,8 +257,8 @@ static const struct {
 #define NPATTERNS (sizeof PATTERNS / sizeof PATTERNS[0])
 
 /* the parts at power-on (engine, preset, PATTERNS[n - 1] in the sequencer, 0 = empty: all are): bass, pad, lead, drums */
-#if FELUCCA_VARIANT_B                                  /* box B: CALIGULA, GRAIN, CALIGULA, DRUM */
-static const uint8_t TRK_DEF[NPART][3] = {{15, 0, 0}, {8, 0, 0}, {15, 3, 0}, {ENGI_DRUM, 0, 0}};
+#if FELUCCA_VARIANT_B                                  /* box B: CALIGULA, HIVE PAD, CALIGULA, DRUM */
+static const uint8_t TRK_DEF[NPART][3] = {{15, 0, 0}, {16, 3, 0}, {15, 3, 0}, {ENGI_DRUM, 0, 0}};
 #else
 static const uint8_t TRK_DEF[NPART][3] = {{0, 4, 0}, {ENGI_FM6, 4, 0}, {3, 0, 0}, {ENGI_DRUM, 0, 0}}; /* ANALOG ACID,
                                                                        * FM6 PAD (was DIGITAL PAD), LOFI PULSE LD, DRUM KIT */

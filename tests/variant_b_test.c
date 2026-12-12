@@ -10,6 +10,11 @@ static double part_energy(uint32_t k, uint32_t note)
     double en = 0;
     uint32_t b, i;
     int32_t o2[CTL];
+    if (trk[k].eng_req >= ENGI_HIVE && trk[k].eng_req <= ENGI_DRUID) {   /* a Tonitor engine: the design and its */
+        tn_block(&trk[k]);                                                /* level, as the block hook and the main */
+        for (b = 0; b < 2000u && (tn_m.part >= 0 || !tn_measured[k]); b++) /* loop do on the box */
+            tn_poll();
+    }
     trk_note_on(&trk[k], note, 110);
     for (b = 0; b < 1500u; b++) {
         if (b == 700u)
@@ -28,21 +33,21 @@ int main(void)
     uint32_t i, k, e, seen = 0;
     project_t *p = calloc(1, sizeof *p);
     ui_power_on();
-    ok = NENG_SHOWN == 7 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == ENGI_HIVE && ENGINE_ORDER[2] == ENGI_RUS &&
-         ENGINE_ORDER[3] == ENGI_BAY && ENGINE_ORDER[4] == ENGI_DRUID && ENGINE_ORDER[5] == 8u && ENGINE_ORDER[6] == ENGI_DRUM;
+    ok = NENG_SHOWN == 6 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == ENGI_HIVE && ENGINE_ORDER[2] == ENGI_RUS &&
+         ENGINE_ORDER[3] == ENGI_BAY && ENGINE_ORDER[4] == ENGI_DRUID && ENGINE_ORDER[5] == ENGI_DRUM && !eng_ok(8);
     for (e = 0; e < NENGINES; e++)
         ok &= eng_ok(e) == ((FELUCCA_B_ENGS >> e & 1u) != 0u);
-    bad += check("B: seven engines to pick (CALIGULA HIVE RUSSOLO BAYAREA DRUID GRAIN DRUM), in that order", ok);
+    bad += check("B: six engines to pick (CALIGULA HIVE RUSSOLO BAYAREA DRUID DRUM; no GRAIN), in that order", ok);
     ok = 1;
     for (k = 0; k < NTRK; k++)
         ok &= eng_ok(trk[k].eng_req) && trk[k].eng_req == TRK_DEF[k][0];
-    bad += check("B: power-on parts CALIGULA GRAIN CALIGULA DRUM", ok && trk[3].eng_req == ENGI_DRUM);
+    bad += check("B: power-on parts CALIGULA HIVE CALIGULA DRUM", ok && trk[3].eng_req == ENGI_DRUM);
     e = trk[0].eng_req;
     for (i = 0; i < 13u; i++) {                        /* the ENG step wraps among B's only */
         e = eng_step(e, 1);
         seen |= 1u << e;
     }
-    bad += check("B: stepping the engine visits B's seven and nothing else", seen == FELUCCA_B_ENGS);
+    bad += check("B: stepping the engine visits B's six and nothing else", seen == FELUCCA_B_ENGS);
     project_capture(p);                                /* a project of box A: ANALOG FM6 PHYS on three parts */
     p->t[0].engine = 0;
     p->t[1].engine = ENGI_FM6;

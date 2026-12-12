@@ -626,11 +626,13 @@ static const gn_fam_t GN_GRAIN[] = {
 };
 typedef struct { uint8_t eng, n; const gn_fam_t *f; } gn_set_t;
 static const gn_set_t GN_SETS[] = {
-#if !FELUCCA_VARIANT_B                                   /* (box B has neither) */
+#if !FELUCCA_VARIANT_B
     {0, NELEM(GN_ANALOG), GN_ANALOG},                    /* ANALOG */
     {9, NELEM(GN_PHYS), GN_PHYS},                        /* PHYS */
-#endif
     {8, NELEM(GN_GRAIN), GN_GRAIN},                      /* GRAIN */
+#else
+    {0xFF, 0, 0},                                        /* (box B has none of the three: no engine's) */
+#endif
 };
 #define GN_MAXF 9u                                       /* families per engine at most (11 black keys: + VAR PTH) */
 static const gn_set_t *gn_set(uint32_t e)

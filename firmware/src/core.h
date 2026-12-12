@@ -62,10 +62,10 @@
 #if FELUCCA_VARIANT_B && !FELUCCA_CAL
 #error "FELUCCA_VARIANT_B needs FELUCCA_CAL (CALIGULA is B's)"
 #endif
-#define FELUCCA_B_ENGS ((1u << 15) | (1u << 16) | (1u << 17) | (1u << 18) | (1u << 19) | (1u << 8) | (1u << 10))
-                                 /* B: CALIGULA HIVE RUSSOLO BAYAREA DRUID GRAIN DRUM (engine indices) */
+#define FELUCCA_B_ENGS ((1u << 15) | (1u << 16) | (1u << 17) | (1u << 18) | (1u << 19) | (1u << 10))
+                                 /* B: CALIGULA HIVE RUSSOLO BAYAREA DRUID DRUM (engine indices) */
 #define FELUCCA_A_ENGS_OFF ((1u << 16) | (1u << 17) | (1u << 18) | (1u << 19) | (1u << 20))   /* A: not B's own */
-#define FELUCCA_B_NENG 7
+#define FELUCCA_B_NENG 6
 #define ENGI_FALLBACK (FELUCCA_VARIANT_B ? 15u : 12u)   /* what a sound of an engine this box does not offer loads as
                                                          * (A: FM6, as a retired DIGITAL sound; B: CALIGULA) */
 #define NENG_SHOWN (FELUCCA_VARIANT_B ? FELUCCA_B_NENG : \

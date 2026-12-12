@@ -112,6 +112,11 @@ SET_FADE = {"PIANO": 0.15}
 _wavs = {}
 
 
+def box_b():
+    """Felucca_Daniel: box B (FELUCCA_VARIANT_B=1) has no GRAIN (nor SAMPLE, SLICE): no sample data at all"""
+    return os.environ.get("FELUCCA_VARIANT_B", "0") not in ("", "0")
+
+
 def synth_on():
     """GRAIN's synthesised sources replace the CC0 sets (Felucca_Daniel; FELUCCA_GRAIN_SYNTH=0: the CC0 sets)"""
     return os.environ.get("FELUCCA_GRAIN_SYNTH", "1") != "0"
@@ -519,7 +524,7 @@ def input_key(have_cc0):
     here = Path(__file__).resolve().parent
     for p in (here / "gen_samples.py", here / "sampleio.py"):
         h.update(p.read_bytes())
-    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), synth_on())).encode())   # sum() differs across versions
+    h.update(repr((sys.version_info[:2], have_cc0, slice_on(), synth_on(), box_b())).encode())   # sum() differs across versions
     files = sorted(GENDIR.glob("*.wav"))
     if have_cc0:
         files += sorted(CC0.glob("*/*.wav"))
@@ -544,7 +549,9 @@ def main(out):
     except (OSError, ValueError):
         pass
     b = Builder()
-    if synth_on():                                  # Felucca_Daniel: GRAIN's synthesised sources
+    if box_b():                                     # (box B: no sets)
+        pass
+    elif synth_on():                                # Felucca_Daniel: GRAIN's synthesised sources
         for name in SYNTH_SETS:
             b.synth_set(name)
     elif have_cc0:
@@ -553,7 +560,7 @@ def main(out):
                 b.alias_set(name)
             else:
                 b.cc0_set(name, kind)
-    if slice_on():                                  # SLICE's BREAK: only when that engine is built
+    if slice_on() and not box_b():                  # SLICE's BREAK: only when that engine is built
         b.slice_break()                             # last: the sets' offsets stay as they were
         b.slice_piano()                             # (no data of its own: the PIANO set's)
     text = b.header()
