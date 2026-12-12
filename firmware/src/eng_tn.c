@@ -42,7 +42,8 @@ typedef union {
 } tn_design_t;
 typedef struct { hv_voice_t v[HV_POLY]; } tn_hive_mem_t;
 typedef struct { ba_voice_t v[BA_POLY]; } tn_bay_mem_t;
-typedef struct { dr_voice_t v[DR_POLY]; uint16_t rel[DR_POLY]; } tn_druid_mem_t;   /* rel: blocks since let go */
+typedef struct { dr_voice_t v[DR_POLY]; uint32_t key[DR_POLY]; uint16_t rel[DR_POLY]; } tn_druid_mem_t;   /* key: the
+                                                   * design its delay lines were laid out for; rel: blocks since let go */
 #define DR_FADE0 5512u           /* (Felucca: a let-go string faded from 4 s, gone at 6 s; Rings' long rings would */
 #define DR_FADE1 8268u           /*  hold a voice for good: a bowl rings past half a minute) */
 ENG_MEM_FITS("HIVE", sizeof(tn_hive_mem_t));
@@ -70,6 +71,12 @@ static const tn_design_t *tn_d(const track_t *t)
 {
     uint32_t p = (uint32_t)(t - trk) % NPART;
     return &tn_des[p][tn_cur[p] & 1u];
+}
+/* the part's design is this engine's (drawn by tn_block): until then, after an engine switch, the union holds another's */
+static int tn_ready(const track_t *t, uint32_t e)
+{
+    uint32_t k = tn_key[(uint32_t)(t - trk) % NPART];
+    return k && ((k >> 22) & 31u) == e;
 }
 static void tn_block(track_t *t)
 {
@@ -107,6 +114,8 @@ static hv_voice_t *tn_hv(track_t *t, voice_t *v)
 }
 static void tn_hv_on(track_t *t, voice_t *v)
 {
+    if (!tn_ready(t, ENGI_HIVE))
+        return;
     hv_voice_t *h = tn_hv(t, v);
     if (!h)
         return;
@@ -116,6 +125,8 @@ static void tn_hv_on(track_t *t, voice_t *v)
 }
 static void tn_hv_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
+    if (!tn_ready(t, ENGI_HIVE))
+        return;
     hv_voice_t *h = tn_hv(t, v);
     int32_t buf[CTL];
     uint32_t i, k;
@@ -145,6 +156,8 @@ static ba_voice_t *tn_ba(track_t *t, voice_t *v)
 }
 static void tn_ba_on(track_t *t, voice_t *v)
 {
+    if (!tn_ready(t, ENGI_BAY))
+        return;
     ba_voice_t *b = tn_ba(t, v);
     if (!b)
         return;
@@ -154,6 +167,8 @@ static void tn_ba_on(track_t *t, voice_t *v)
 }
 static void tn_ba_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
+    if (!tn_ready(t, ENGI_BAY))
+        return;
     ba_voice_t *b = tn_ba(t, v);
     int32_t buf[CTL];
     uint32_t i, k;
@@ -182,16 +197,25 @@ static dr_voice_t *tn_dr(track_t *t, voice_t *v)
 }
 static void tn_dr_on(track_t *t, voice_t *v)
 {
+    if (!tn_ready(t, ENGI_DRUID))
+        return;
     dr_voice_t *s = tn_dr(t, v);
     if (!s)
         return;
-    if (!s->live)
-        dr_init(s, rng());
-    dr_note_on(s, &tn_d(t)->d, v->note, !s->live);
-    ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->rel[s - ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->v] = 0;
+    {
+        tn_druid_mem_t *M = (tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART);
+        uint32_t i = (uint32_t)(s - M->v), fresh = !s->live || M->key[i] != tn_key[(uint32_t)(t - trk) % NPART];
+        if (fresh)                                     /* (another design: its lines laid out afresh) */
+            dr_init(s, rng());
+        dr_note_on(s, &tn_d(t)->d, v->note, (int)fresh);
+        M->key[i] = tn_key[(uint32_t)(t - trk) % NPART];
+        M->rel[i] = 0;
+    }
 }
 static void tn_dr_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
+    if (!tn_ready(t, ENGI_DRUID))
+        return;
     dr_voice_t *s = tn_dr(t, v);
     int32_t buf[CTL];
     uint32_t i, k;
@@ -199,7 +223,15 @@ static void tn_dr_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     int32_t g = Q15;
     if (!s || !s->live)
         return;
-    rel = &((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->rel[s - ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->v];
+    {
+        tn_druid_mem_t *M = (tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART);
+        if (M->key[s - M->v] != tn_key[(uint32_t)(t - trk) % NPART]) {   /* the design changed under it: its lines
+                                                     * were laid out for another resonator: it stops */
+            s->live = 0;
+            return;
+        }
+        rel = &M->rel[s - M->v];
+    }
     if (!v->gate && s->gate) {
         dr_note_off(s);
         *rel = 0;
@@ -230,6 +262,8 @@ static int tn_dr_done(track_t *t, voice_t *v)
 static rus_t *tn_rus(track_t *t) { return (rus_t *)ENG_MEM((uint32_t)(t - trk) % NPART); }
 static void tn_rus_on(track_t *t, voice_t *v)
 {
+    if (!tn_ready(t, ENGI_RUS))
+        return;
     rus_t *c = tn_rus(t);
     if (!c->live && !c->nheld && !c->built)            /* (zeros: the engine just claimed its region) */
         rus_init(c, rng());
@@ -237,6 +271,8 @@ static void tn_rus_on(track_t *t, voice_t *v)
 }
 static void tn_rus_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
+    if (!tn_ready(t, ENGI_RUS))
+        return;
     rus_t *c = tn_rus(t);
     int32_t buf[CTL];
     uint32_t i, k;

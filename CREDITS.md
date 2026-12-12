@@ -24,6 +24,10 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
   bayarea opcode of Vascular; DRUID, Tonitor's fixed-point port of Mutable Instruments
   [Rings](https://github.com/pichenettes/eurorack/tree/master/rings) by Emilie Gillet
   ([MIT](LICENSES/MIT-Mutable-Instruments.txt)). Their tables: `tools/gen_tn_tables.py`, after Tonitor's `tools/gen_tables.py`
+- Box B's DRUM kits TRX, TRX-P, EFM and SKIN (`firmware/src/hz/`, glue in `firmware/src/eng_hz.c`): Hortator's drum
+  models by DEADACTIVE ([Hortator](https://github.com/DeadActive/hortator), GPL-3.0-only): the TRX ones built from
+  measurements of a classic digital drum machine's renders (no code of it), the EFM ones after its FM machines, SKIN
+  upstream Felucca 1.0's PHYS MEMB as a drum
 - Fonts: [Inter Tight](https://github.com/rsms/inter-tight) by The Inter Project Authors, [SIL OFL 1.1](LICENSES/OFL-InterTight.txt);
   the browser emulator's labels: [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) by The DotGothic16 Project Authors, [SIL OFL 1.1](LICENSES/OFL-DotGothic16.txt)
 - Samples: [Versilian Studios](https://versilian-studios.com/) [VSCO-2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and [VCSL](https://github.com/sgossner/VCSL), CC0 1.0: the SAMPLE sets, also SLICE's PIANO and PIANO HD ([attribution](assets/samples-cc0/ATTRIBUTION.txt))

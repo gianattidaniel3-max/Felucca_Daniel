@@ -186,7 +186,7 @@ static FAST int hv_render(hv_voice_t *v, const hv_design_t *d, int32_t *out, uin
         int32_t gm = d->kind == HK_GROUND || d->kind == HK_AIR ? Q15 / 2 : Q15 - clampi(mulq15(d->mix, fmix), 0, Q15) / 2;
         for (k = 0; k < 7u; k++) {
             uint32_t ph = (uint32_t)(d->lk[k] >> 2) << 26;
-            int32_t lf = sin_ph(v->lph[d->lk[k] & 3u] + ph), p;
+            int32_t lf = sin_ph(v->lph[(d->lk[k] & 3u) % 3u] + ph), p;
             v->nlp[k] += (rnd_bi(&v->rn) - v->nlp[k]) >> 3;
             p = key16 + d->base[k] + span * d->spr[k] / 1000 + mulq15(lf, asp) +
                 mulq15(clampi(v->nlp[k] * 4, -Q15, Q15), d->nspan);
@@ -194,7 +194,7 @@ static FAST int hv_render(hv_voice_t *v, const hv_design_t *d, int32_t *out, uin
             inc[k] = hv_inc(p);
             dts[k] = hv_dt_of(inc[k]);
             hv_morph((int32_t)d->wv[k] * 128, &wa[k], &wf[k]);
-            g[k] = p > HV_TOP ? 0 : mulq15(mulq15(d->amp[k], Q15 - mulq15(shim, (Q15 - sin_ph(v->lph[d->lk[k] & 3u] + ph + 0x40000000u)) / 2)),
+            g[k] = p > HV_TOP ? 0 : mulq15(mulq15(d->amp[k], Q15 - mulq15(shim, (Q15 - sin_ph(v->lph[(d->lk[k] & 3u) % 3u] + ph + 0x40000000u)) / 2)),
                                            k == 6u ? gm : gs);
         }
     }

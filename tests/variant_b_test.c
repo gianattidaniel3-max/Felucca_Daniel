@@ -132,6 +132,76 @@ int main(void)
         }
         bad += check("B: HIVE RUSSOLO BAYAREA DRUID: the generator's families (black keys) draw their kinds", okg);
     }
+    {   /* DRUM's TRX TRX-P EFM SKIN kits (Hortator's models, eng_hz.c): every lane sounds alone, near the STD kit's
+         * level, and ends within 6 s; the closed hat chokes the open one */
+        static const uint8_t NOTE[NLANE] = {36, 38, 39, 42, 46, 45, 37, 56};
+        static const uint32_t KITS[4] = {DK_TRX, DK_TRXP, DK_EFM, DK_SKIN};
+        uint32_t ki, l, b, q;
+        int snd = 1, ends = 1, band = 1, choke;
+        int32_t o[CTL];
+        for (ki = 0; ki < 4u; ki++)
+            for (l = 0; l < NLANE; l++) {
+                int32_t pk = 0;
+                uint32_t last = 0;
+                ui_power_on();
+                memset(trk[3].v, 0, sizeof trk[3].v);
+                memset(ENG_MEM(3), 0, sizeof(drum_lane_t) * DV_NLANE);
+                trk[3].p[P_E0] = (int16_t)KITS[ki];
+                trk_note_on(&trk[3], NOTE[l], 110);
+                for (b = 0; b < 8000u; b++) {
+                    memset(o, 0, sizeof o);
+                    track_render(&trk[3], o, CTL);
+                    for (q = 0; q < CTL; q++) {
+                        if (abs(o[q]) > pk)
+                            pk = abs(o[q]);
+                        if (abs(o[q]) > 30)
+                            last = b;
+                    }
+                }
+                if (getenv("BDBG")) printf("kit %s lane %u peak %d last %u ms\n", N_DRUM_KIT[KITS[ki]], l, pk, last * CTL * 1000u / FS);
+                snd &= pk > 8000;
+                band &= pk < 70000;
+                ends &= last * CTL < 6u * FS;
+            }
+        ui_power_on();                                 /* TRX: the open hat, then the closed one: the open one stops */
+        memset(trk[3].v, 0, sizeof trk[3].v);
+        memset(ENG_MEM(3), 0, sizeof(drum_lane_t) * DV_NLANE);
+        trk[3].p[P_E0] = DK_TRX;
+        trk[3].p[P_E3] = 127;
+        trk_note_on(&trk[3], 46, 110);
+        for (b = 0; b < 40u; b++) {
+            memset(o, 0, sizeof o);
+            track_render(&trk[3], o, CTL);
+        }
+        trk_note_on(&trk[3], 42, 110);
+        for (b = 0; b < 200u; b++) {
+            memset(o, 0, sizeof o);
+            track_render(&trk[3], o, CTL);
+        }
+        choke = !((drum_lane_t *)ENG_MEM(3))[DV_HATO].v.live;
+        bad += check("B: DRUM TRX TRX-P EFM SKIN: every lane sounds", snd);
+        bad += check("B: DRUM TRX TRX-P EFM SKIN: every lane near the STD kit's level", band);
+        bad += check("B: DRUM TRX TRX-P EFM SKIN: every lane ends within 6 s", ends);
+        bad += check("B: DRUM TRX: the closed hat chokes the open one", choke);
+    }
+    {   /* the whole-kit draws on box B: CL the machines (TRX TRX-P among them), XP the rest (PL EFM SKIN) */
+        uint32_t rep, c;
+        int okd = 1, seen_trx = 0, seen_xp = 0;
+        ui_power_on();
+        track_select(3);
+        okd &= str_eq(eqa_dk_name(TSEL, 0), "CL") && str_eq(eqa_dk_name(TSEL, 1), "XP");
+        for (c = 0; c < 2u; c++)
+            for (rep = 0; rep < 40u; rep++) {
+                int32_t kit;
+                gn_drum(TSEL, c);
+                kit = TSEL->p[P_E0];
+                okd &= c == 0u ? (kit <= DK_PERC || kit == DK_TRX || kit == DK_TRXP) && (kit < DK_HAND || kit > DK_HCYM)
+                               : (kit >= DK_PLA && kit <= DK_PLX) || kit == DK_EFM || kit == DK_SKIN;
+                seen_trx |= kit == DK_TRX || kit == DK_TRXP;
+                seen_xp |= kit == DK_EFM || kit == DK_SKIN;
+            }
+        bad += check("B: DRUM's CL draws the machines (TRX TRX-P too), XP PL EFM SKIN", okd && seen_trx && seen_xp);
+    }
     free(p);
     printf("variant_b: %d failed\n", bad);
     return bad != 0;

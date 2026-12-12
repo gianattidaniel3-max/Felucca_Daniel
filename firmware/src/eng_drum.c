@@ -36,15 +36,29 @@
  * source of each lane). */
 #include "drum_voice.c"
 #include "drum_plaits.c"                                 /* Felucca_Daniel: the PL kits */
+#if FELUCCA_VARIANT_B
+#include "eng_hz.c"                                    /* Felucca_Daniel, box B: the TRX EFM SKIN kits */
+#define DRUM_HZ_IS(r) hz_is(r)
+#else
+#define DRUM_HZ_IS(r) 0
+#endif
 
 /* 1.5.6 (Discussion #216): DEEP TIGHT PERC (9..11), kits put together from the five's pieces (drum_voice.c DV_KIT),
  * appended. Firmware before 1.5.6 clamps 9..11 to 8 (77) when it loads them (param_fit) */
 enum { DK_STD, DK_HAND, DK_CYM, DK_HCYM, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP, DK_TIGHT, DK_PERC,
-       DK_PLA, DK_PLB, DK_PLX, DK_COUNT };   /* Felucca_Daniel: PL-A PL-B PL-X, the Plaits kits (drum_plaits.c) */   /* (stored values) */
+       DK_PLA, DK_PLB, DK_PLX,
+#if FELUCCA_VARIANT_B
+       DK_TRX, DK_TRXP, DK_EFM, DK_SKIN,   /* box B (Felucca_Daniel): Hortator's TRX EFM SKIN models (eng_hz.c) */
+#endif
+       DK_COUNT };   /* Felucca_Daniel: PL-A PL-B PL-X, the Plaits kits (drum_plaits.c) */   /* (stored values) */
 /* the kit a stored KIT value plays: HAND CYM H+CYM (retired after 1.0.4) -> 66 (a conga on TOM), 10 (a cymbal on
  * BELL), 77 (claves on RIM, a cymbal on BELL) */
 static const uint8_t DK_PLAYS[DK_COUNT] = {DK_STD, DK_66, DK_10, DK_77, DK_80, DK_10, DK_66, DK_55, DK_77, DK_DEEP,
-                                           DK_TIGHT, DK_PERC, DK_PLA, DK_PLB, DK_PLX};
+                                           DK_TIGHT, DK_PERC, DK_PLA, DK_PLB, DK_PLX,
+#if FELUCCA_VARIANT_B
+                                           DK_TRX, DK_TRXP, DK_EFM, DK_SKIN,
+#endif
+};
 static uint32_t drum_kit_plays(int32_t v) { return DK_PLAYS[clamp(v, 0, DK_COUNT - 1)]; }
 /* the model kits' pieces where a lane plays another than its own (the lane's name): 1 TOM -> CONGA, 2 RIM -> CLAVE,
  * 4 BELL -> CYM */
@@ -59,6 +73,9 @@ typedef struct {
     dv_voice_t v;
     dv_metal_t mb;
     pl_lane_t pl;                /* a PL kit's drum (drum_plaits.c) */
+#if FELUCCA_VARIANT_B
+    hz_lane_t hz;                /* box B: a TRX EFM SKIN kit's (eng_hz.c) */
+#endif
     uint8_t owner;               /* the voice playing the lane: index + 1, 0 = none */
     uint8_t role;                /* the drum struck (DVT_*) */
     int8_t st;                   /* its semitones from the designed pitch (the GM map) */
@@ -74,7 +91,11 @@ static uint8_t drum_mute[NPART];
 
 /* 1..3 named as the kit they play: aliases, never shown or offered (EDITOR_PROTOCOL.md: retired values) */
 static const char *const N_DRUM_KIT[] = {"STD", "66", "10", "77", "80", "10", "66", "55", "77", "DEEP", "TIGHT", "PERC", "PL-A", "PL-B",
-                                             "PL-X"};
+                                             "PL-X",
+#if FELUCCA_VARIANT_B
+                                             "TRX", "TRX-P", "EFM", "SKIN",
+#endif
+};
 static const char *const N_DRUM_KICK[] = {"PUNCH", "ROUND"};
 
 /* General MIDI notes 35..81 -> the drum (DVT_*; DVT_PUNCH: the kick KICK picks) and semitones from its
@@ -96,6 +117,10 @@ static uint32_t drum_gm(const int16_t *p, uint32_t note, int32_t *st)
     uint32_t n = note >= 35u && note <= 81u ? note : 36u + (note + 120u - 36u) % 12u, t = (uint32_t)DRUM_GM[n - 35u][0];
     uint32_t kit = drum_kit_plays(p[P_E0]);           /* STD, the model kits */
     *st = DRUM_GM[n - 35u][1];
+#if FELUCCA_VARIANT_B
+    if (kit >= DK_TRX)
+        return HZ_ROLE(kit - DK_TRX, DV_TYPE_LANE[t]);
+#endif
     if (kit >= DK_PLA)
         return PL_ROLE(kit - DK_PLA, DV_TYPE_LANE[t]);
     if (kit >= DK_80)
@@ -228,7 +253,7 @@ static void drum_note_on(track_t *t, voice_t *v)
     if (L->owner == i + 1u)                              /* this voice played another lane: it stops there */
         L->owner = 0;
     L = &K[lane];
-    if (pl_is(role)) {                                   /* a PL kit's drum: struck at the next block (drum_render) */
+    if (pl_is(role) || DRUM_HZ_IS(role)) {               /* a PL (or TRX EFM SKIN) kit's drum: struck at the next block */
         if (L->role != role) {
             dv_init(&L->v, 0);
             L->key.type = 0xFF;
@@ -291,6 +316,23 @@ static void drum_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     if (n > CTL)
         n = CTL;
     r = L->role;
+#if FELUCCA_VARIANT_B
+    if (hz_is(r)) {                                      /* box B: a TRX EFM SKIN kit's drum (eng_hz.c) */
+        if (L->v.trig) {
+            hz_start(&L->hz, r, p, L->st, clamp((acc >> 9) * 127 / 100, 1, 127));
+            L->v.trig = 0;
+            L->v.live = 1;
+            L->v.choke = 0;
+        }
+        if (!L->v.live)
+            return;
+        memset(y, 0, sizeof(int32_t) * n);
+        L->v.live = (uint8_t)hz_run(&L->hz, y, n, L->v.choke);
+        if (L->v.choke)
+            L->v.choke = 0;
+        goto out;
+    }
+#endif
     if (pl_is(r)) {                                      /* a PL kit's drum (drum_plaits.c) */
         if (L->v.trig) {
             pl_start(&L->pl, r, p, L->st, clamp((acc >> 9) * 127 / 100, 1, 127));

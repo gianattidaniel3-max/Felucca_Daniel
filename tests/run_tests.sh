@@ -363,6 +363,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "DRUM grid stress (#211, ASan / UBSan): random grid editing, locks, undo, engines over a playing synth, the ISR anywhere" \
         "$OUT/drumfuzz" 1 6 1500
     run "DRUM grid stress (#211) with a SONG playing" "$OUT/drumfuzz" 101 3 1500 song
+    $CC -O1 -DFELUCCA_VARIANT_B=1 -DPREEMPT -g -fwrapv -fsanitize=address,undefined -fno-sanitize=shift \
+        -fno-sanitize-recover=all -w -Ibuild/gen -Ifirmware/src -o "$OUT/drumfuzz_b" tests/drumfuzz_test.c -lm
+    run "box B: the same stress over every engine slot (HIVE RUSSOLO BAYAREA DRUID; DRUM's TRX EFM SKIN kits)" \
+        "$OUT/drumfuzz_b" 1 21 1500
     FV=$(sed -n 's/^#define FELUCCA_VERSION "\([^"]*\)".*/\1/p' firmware/src/felucca.c | head -n 1)   # (the splash, ABOUT: the real version)
     $CC -O1 -w "-DFELUCCA_VERSION=\"$FV\"" -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/ui_render" tests/ui_render.c -lm
     mkdir -p build/ui_new/ppm build/ui_slot
