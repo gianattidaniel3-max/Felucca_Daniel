@@ -625,9 +625,11 @@ static const eqa_t EQA_GN11[11] = {EQA_GN(0), EQA_GN(1), EQA_GN(2), EQA_GN(3), E
     EQA_GN(7), EQA_GN(8), EQA_GN(9), EQA_GN(10)};
 static const eqa_set_t EQA[] = {
     {ENGI_DRUM, EQA_DRUM_N, EQA_DRUM},                 /* (the lane mutes, CL PL PTH) */
+#if !FELUCCA_VARIANT_B                                  /* (box B has none of the three) */
     {ENGI_FM6, FMF_N + 1u, EQA_GN11},                   /* (the families and PTH: no VR) */
     {0, NELEM(GN_ANALOG) + 1u, EQA_GN11},
     {9, NELEM(GN_PHYS) + 1u, EQA_GN11},
+#endif
     {8, NELEM(GN_GRAIN) + 1u, EQA_GN11},
 #if FELUCCA_CAL
     {ENGI_CAL, CS_N + 1u, EQA_GN11},                   /* (the ten species and PTH: no VAR) */

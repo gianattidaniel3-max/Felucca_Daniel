@@ -18,6 +18,7 @@
 
 #include "gn_rnd.h"                                     /* tnr_t and its draws, tn_clamp, PATH_* */
 
+#define GN_FM6 (!FELUCCA_VARIANT_B)                   /* FM6's draws: box A's (Felucca_Daniel) */
 static const char *const GN_PATH_NAME[PATH_N] = {"OPEN", "AMBIENT", "EXPERIMENTAL"};
 static const char *const GN_PATH_ABBR[PATH_N] = {"OP", "AM", "EX"};   /* (a cell holds 2 characters) */
 
@@ -625,8 +626,10 @@ static const gn_fam_t GN_GRAIN[] = {
 };
 typedef struct { uint8_t eng, n; const gn_fam_t *f; } gn_set_t;
 static const gn_set_t GN_SETS[] = {
+#if !FELUCCA_VARIANT_B                                   /* (box B has neither) */
     {0, NELEM(GN_ANALOG), GN_ANALOG},                    /* ANALOG */
     {9, NELEM(GN_PHYS), GN_PHYS},                        /* PHYS */
+#endif
     {8, NELEM(GN_GRAIN), GN_GRAIN},                      /* GRAIN */
 };
 #define GN_MAXF 9u                                       /* families per engine at most (11 black keys: + VAR PTH) */
@@ -697,7 +700,7 @@ static uint32_t gn_nfam(uint32_t e)
         return n;
     }
 #endif
-    return e == ENGI_FM6 ? FMF_N : s ? s->n : 0u;
+    return GN_FM6 && e == ENGI_FM6 ? FMF_N : s ? s->n : 0u;
 }
 /* no VR key on any engine (Felucca_Daniel, 11/12/2026: as CALIGULA): the family's key again draws another; gn_vary
  * stays for an editor or a later key */
@@ -714,7 +717,7 @@ static const char *gn_fam_abbr(uint32_t e, uint32_t f)
         return f < n ? F[f].abbr : "-";
     }
 #endif
-    return e == ENGI_FM6 ? FMF_ABBR[f % FMF_N] : s && f < s->n ? s->f[f].abbr : "-";
+    return GN_FM6 && e == ENGI_FM6 ? FMF_ABBR[f % FMF_N] : s && f < s->n ? s->f[f].abbr : "-";
 }
 static const char *gn_fam_name(uint32_t e, uint32_t f)
 {
@@ -728,7 +731,7 @@ static const char *gn_fam_name(uint32_t e, uint32_t f)
         return f < n ? F[f].name : "-";
     }
 #endif
-    return e == ENGI_FM6 ? FMF_NAME[f % FMF_N] : s && f < s->n ? s->f[f].name : "-";
+    return GN_FM6 && e == ENGI_FM6 ? FMF_NAME[f % FMF_N] : s && f < s->n ? s->f[f].name : "-";
 }
 static void gn_rnd(tnr_t *r)
 {
@@ -814,7 +817,7 @@ static void gn_generate(track_t *t, uint32_t f)
         t->p[P_DIST] = (int16_t)(path == PATH_EXP ? tnr_in(&r, 0, 25) : 0);
     } else
 #endif
-    if (e == ENGI_FM6) {
+    if (GN_FM6 && e == ENGI_FM6) {                     /* (box B: no FM6, nor its draws in the image) */
         uint8_t p[FP_SIZE + 1u];
         int perc = f <= FMF_HAT;
         fm_generate(p, f, path, &r);
@@ -872,7 +875,7 @@ static void gn_vary(track_t *t)
         return;
     gn_rnd(&r);
     edit_undo_take(t, 0, UNDO_SOUND);
-    if (e == ENGI_FM6) {
+    if (GN_FM6 && e == ENGI_FM6) {
         uint8_t p[FP_SIZE + 1u];
         memcpy(p, fm6_patch[tr], FP_SIZE);
         p[FP_SIZE] = 0;
