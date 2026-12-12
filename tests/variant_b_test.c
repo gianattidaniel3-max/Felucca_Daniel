@@ -28,11 +28,11 @@ int main(void)
     uint32_t i, k, e, seen = 0;
     project_t *p = calloc(1, sizeof *p);
     ui_power_on();
-    ok = NENG_SHOWN == 6 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == ENGI_HIVE && ENGINE_ORDER[2] == ENGI_RUS &&
-         ENGINE_ORDER[3] == ENGI_BAY && ENGINE_ORDER[4] == 8u && ENGINE_ORDER[5] == ENGI_DRUM;
+    ok = NENG_SHOWN == 7 && ENGINE_ORDER[0] == 15u && ENGINE_ORDER[1] == ENGI_HIVE && ENGINE_ORDER[2] == ENGI_RUS &&
+         ENGINE_ORDER[3] == ENGI_BAY && ENGINE_ORDER[4] == ENGI_DRUID && ENGINE_ORDER[5] == 8u && ENGINE_ORDER[6] == ENGI_DRUM;
     for (e = 0; e < NENGINES; e++)
         ok &= eng_ok(e) == ((FELUCCA_B_ENGS >> e & 1u) != 0u);
-    bad += check("B: six engines to pick (CALIGULA HIVE RUSSOLO BAYAREA GRAIN DRUM), in that order", ok);
+    bad += check("B: seven engines to pick (CALIGULA HIVE RUSSOLO BAYAREA DRUID GRAIN DRUM), in that order", ok);
     ok = 1;
     for (k = 0; k < NTRK; k++)
         ok &= eng_ok(trk[k].eng_req) && trk[k].eng_req == TRK_DEF[k][0];
@@ -42,7 +42,7 @@ int main(void)
         e = eng_step(e, 1);
         seen |= 1u << e;
     }
-    bad += check("B: stepping the engine visits B's six and nothing else", seen == FELUCCA_B_ENGS);
+    bad += check("B: stepping the engine visits B's seven and nothing else", seen == FELUCCA_B_ENGS);
     project_capture(p);                                /* a project of box A: ANALOG FM6 PHYS on three parts */
     p->t[0].engine = 0;
     p->t[1].engine = ENGI_FM6;
@@ -65,12 +65,12 @@ int main(void)
         ok &= en > 1e6;
     }
     bad += check("B: every power-on part sounds", ok);
-    {   /* HIVE RUSSOLO BAYAREA: every preset sounds once its level is measured (tn_poll), and is silent 12 s after */
-        static const uint32_t E3[3] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY};
+    {   /* HIVE RUSSOLO BAYAREA DRUID: every preset sounds once its level is measured (tn_poll), and is silent 12 s after */
+        static const uint32_t E3[4] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY, ENGI_DRUID};
         uint32_t j, pi;
         int snd = 1, quiet = 1, meas = 1;
         int32_t o[CTL];
-        for (j = 0; j < 3u; j++)
+        for (j = 0; j < 4u; j++)
             for (pi = 0; pi < ENGINES[E3[j]]->npresets; pi++) {
                 double en = 0, tail = 0;
                 int32_t pk = 0;
@@ -109,15 +109,15 @@ int main(void)
                 snd &= en > 1e6;
                 quiet &= tail < 1e3;
             }
-        bad += check("B: HIVE RUSSOLO BAYAREA: every preset's level measured in the main loop", meas);
-        bad += check("B: HIVE RUSSOLO BAYAREA: every preset sounds", snd);
-        bad += check("B: HIVE RUSSOLO BAYAREA: every preset rings out to silence", quiet);
+        bad += check("B: HIVE RUSSOLO BAYAREA DRUID: every preset's level measured in the main loop", meas);
+        bad += check("B: HIVE RUSSOLO BAYAREA DRUID: every preset sounds", snd);
+        bad += check("B: HIVE RUSSOLO BAYAREA DRUID: every preset rings out to silence", quiet);
     }
     {   /* their generator keys: each family's key draws a sound of one of its kinds, on the track's path */
-        static const uint32_t E3[3] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY};
+        static const uint32_t E3[4] = {ENGI_HIVE, ENGI_RUS, ENGI_BAY, ENGI_DRUID};
         uint32_t j, f, n;
         int okg = 1;
-        for (j = 0; j < 3u; j++) {
+        for (j = 0; j < 4u; j++) {
             const gn_tnf_t *F = gn_tn(E3[j], &n);
             ui_power_on();
             set_engine_of(TSEL, E3[j]);
@@ -130,7 +130,7 @@ int main(void)
                 okg &= in && TSEL->eng_req == E3[j] && gn_fam[trk_index(TSEL)] == f;
             }
         }
-        bad += check("B: HIVE RUSSOLO BAYAREA: the generator's families (black keys) draw their kinds", okg);
+        bad += check("B: HIVE RUSSOLO BAYAREA DRUID: the generator's families (black keys) draw their kinds", okg);
     }
     free(p);
     printf("variant_b: %d failed\n", bad);

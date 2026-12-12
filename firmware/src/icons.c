@@ -257,6 +257,7 @@ static uint32_t engine_icon(const char *name)
         {"ADPCM", ICON_SAMPLE},               /* (short sampled waves) */
         {"CALIG", ICON_TRIO},              /* (Felucca_Daniel: eight oscillators) */
         {"HIVE", ICON_TRIO}, {"RUSSO", ICON_NOISE}, {"BAYAR", ICON_WAVE},   /* (box B) */
+        {"DRUID", ICON_PHYS},
     };
     uint32_t i;
     for (i = 0; i < sizeof M / sizeof M[0]; i++)

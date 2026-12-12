@@ -669,10 +669,16 @@ static const gn_tnf_t GN_BAY[] = {
     {"BO", "BONGO", 1, {BK_BONGO}}, {"PL", "PLUCK", 1, {BK_PLUCK}}, {"CH", "CHIME", 1, {BK_CHIME}},
     {"FO", "FOLDED", 1, {BK_FOLDED}}, {"SL", "SWELL", 1, {BK_SWELL}}, {"DR", "DRONE", 1, {BK_DRONE}},
 };
+static const gn_tnf_t GN_DRUID[] = {
+    {"PL", "PLUCK", 1, {DK_PLUCK}}, {"BO", "BOWED", 1, {DK_BOWED}}, {"ST", "STRUCK", 1, {DK_STRUCK}},
+    {"SI", "SITAR", 1, {DK_SITAR}}, {"RT", "RATTLE", 1, {DK_RATTLE}}, {"HP", "HARP", 1, {DK_HARP}},
+    {"DR", "DRONE", 1, {DK_DRONE}}, {"BE", "BELL", 1, {DK_BELL}}, {"BL", "BOWL", 1, {DK_BOWL}}, {"PT", "PLATE", 1, {DK_PLATE}},
+};
 static const gn_tnf_t *gn_tn(uint32_t e, uint32_t *n)
 {
-    *n = e == ENGI_HIVE ? NELEM(GN_HIVE) : e == ENGI_RUS ? NELEM(GN_RUS) : e == ENGI_BAY ? NELEM(GN_BAY) : 0u;
-    return e == ENGI_HIVE ? GN_HIVE : e == ENGI_RUS ? GN_RUS : e == ENGI_BAY ? GN_BAY : 0;
+    *n = e == ENGI_HIVE ? NELEM(GN_HIVE) : e == ENGI_RUS ? NELEM(GN_RUS) : e == ENGI_BAY ? NELEM(GN_BAY)
+       : e == ENGI_DRUID ? NELEM(GN_DRUID) : 0u;
+    return e == ENGI_HIVE ? GN_HIVE : e == ENGI_RUS ? GN_RUS : e == ENGI_BAY ? GN_BAY : e == ENGI_DRUID ? GN_DRUID : 0;
 }
 #define GN_IS_TN(e) TN_IS(e)
 #else

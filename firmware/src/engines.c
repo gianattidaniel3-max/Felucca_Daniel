@@ -111,7 +111,7 @@ static const engine_t *const ENGINES[NENGINES] = {
     A_OFF(&ENG_HIVE),            /* 16 (box B: Tonitor's HIVE, eng_tn.c) */
     A_OFF(&ENG_RUS),             /* 17 (box B: RUSSOLO) */
     A_OFF(&ENG_BAY),             /* 18 (box B: BAYAREA) */
-    &ENG_RESERVED,               /* 19: DRUID's, kept */
+    A_OFF(&ENG_DRUID),           /* 19 (box B: DRUID, after Rings) */
     &ENG_RESERVED,               /* 20: ANIMA's, kept */
 #endif
 };
@@ -164,7 +164,7 @@ static const char *snd_missing(const track_t *t, uint32_t *code)
  * stores and the protocol hold them); only this table orders them */
 static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_VARIANT_B
-    15, 16, 17, 18, 8, 10,       /* box B (Felucca_Daniel): CALIGULA HIVE RUSSOLO BAYAREA GRAIN DRUM */
+    15, 16, 17, 18, 19, 8, 10,   /* box B (Felucca_Daniel): CALIGULA HIVE RUSSOLO BAYAREA DRUID GRAIN DRUM */
 #else
     0,                           /* ANALOG */
     12,                          /* FM6 */

@@ -11,33 +11,44 @@
  * As CALIGULA (eng_cal.c): the sound is drawn from its parameters, so projects and user presets keep it: KIND, SEED
  * and VAR (the seed, SEED x 128 + VAR), PATH (OPEN AMBIENT EXPERIMENTAL); then Tonitor's four macros, 0 = as drawn.
  * The design is drawn in the block hook when they change (two copies, switched by one byte), its level measured by
- * the main loop afterwards (tn_poll: C3 held, Tonitor's measure, CAL_MPASS blocks a pass). Engines 19, 20: DRUID and
- * ANIMA's numbers, kept. */
+ * the main loop afterwards (tn_poll: C3 held, Tonitor's measure, CAL_MPASS blocks a pass).
+ *   DRUID (19)   strings and resonant bodies, after Mutable Instruments Rings (Emilie Gillet, MIT), Tonitor's fixed-point
+ *                port (druid.c): ten kinds, a resonator (string, sympathetic strings, modal) and an exciter (pluck,
+ *                strike, bow, dust); Rings' four knobs as its macros; POLY 2
+ * Engine 20: ANIMA's number, kept. */
 
 #include "tn/tn_begin.h"
 #include "tn/hive.c"
 #include "tn/russolo.c"
 #include "tn/bayarea.c"
+#include "tn/druid.c"
 #include "tn/tn_end.h"
 
 #define ENGI_HIVE 16u
 #define ENGI_RUS 17u
 #define ENGI_BAY 18u
+#define ENGI_DRUID 19u
+#define DR_POLY 2u               /* (a voice: its delay lines, 4.8 KB; and the CPU: Rings' strings are heavy) */
 #define TN_GEN 6u                /* Tonitor's generation of the draws (GEN_NOW of 0.56) */
 #define HV_POLY 4u
 #define BA_POLY 4u
-#define TN_IS(e) ((e) >= ENGI_HIVE && (e) <= ENGI_BAY)
+#define TN_IS(e) ((e) >= ENGI_HIVE && (e) <= ENGI_DRUID)
 
 typedef union {
     hv_design_t h;
     rus_design_t r;
     ba_design_t b;
+    dr_design_t d;
 } tn_design_t;
 typedef struct { hv_voice_t v[HV_POLY]; } tn_hive_mem_t;
 typedef struct { ba_voice_t v[BA_POLY]; } tn_bay_mem_t;
+typedef struct { dr_voice_t v[DR_POLY]; uint16_t rel[DR_POLY]; } tn_druid_mem_t;   /* rel: blocks since let go */
+#define DR_FADE0 5512u           /* (Felucca: a let-go string faded from 4 s, gone at 6 s; Rings' long rings would */
+#define DR_FADE1 8268u           /*  hold a voice for good: a bowl rings past half a minute) */
 ENG_MEM_FITS("HIVE", sizeof(tn_hive_mem_t));
 ENG_MEM_FITS("RUSSOLO", sizeof(rus_t));
 ENG_MEM_FITS("BAYAREA", sizeof(tn_bay_mem_t));
+ENG_MEM_FITS("DRUID", sizeof(tn_druid_mem_t));
 
 static tn_design_t tn_des[NPART][2] __attribute__((section(".pool")));
 static volatile uint8_t tn_cur[NPART];
@@ -46,9 +57,9 @@ static volatile uint8_t tn_measured[NPART];        /* the current design's level
 
 static int32_t *tn_out_of(uint32_t e, tn_design_t *d)
 {
-    return e == ENGI_HIVE ? &d->h.out : e == ENGI_RUS ? &d->r.out : &d->b.out;
+    return e == ENGI_HIVE ? &d->h.out : e == ENGI_RUS ? &d->r.out : e == ENGI_BAY ? &d->b.out : &d->d.out;
 }
-static uint32_t tn_nkind(uint32_t e) { return e == ENGI_HIVE ? HK_N : e == ENGI_RUS ? RK_N : BK_N; }
+static uint32_t tn_nkind(uint32_t e) { return e == ENGI_HIVE ? HK_N : e == ENGI_RUS ? RK_N : e == ENGI_BAY ? BK_N : DK_N; }
 static uint32_t tn_key_of(const track_t *t)
 {
     uint32_t e = t->eng_req % NENGINES;
@@ -77,10 +88,11 @@ static void tn_block(track_t *t)
     } else if (e == ENGI_RUS) {
         rus_design(&d->r, (int32_t)kind, seed, path, TN_GEN);
         d->r.rel = tn_clamp(d->r.rel, 1, 6000);
-    } else {
+    } else if (e == ENGI_BAY) {
         ba_design(&d->b, (int32_t)kind, seed, path, TN_GEN);
         d->b.decay = tn_clamp(d->b.decay, 1, 6000);
-    }
+    } else
+        dr_design(&d->d, (int32_t)kind, seed, path, TN_GEN);
     tn_measured[p] = 0;
     tn_cur[p] = (uint8_t)s;
     tn_key[p] = key;
@@ -162,6 +174,58 @@ static int tn_ba_done(track_t *t, voice_t *v)
     return !v->gate && (!b || !b->live);
 }
 
+/* ---- DRUID: a voice each (the first DR_POLY); a string stops itself (dr_render: quiet a while) ---- */
+static dr_voice_t *tn_dr(track_t *t, voice_t *v)
+{
+    uint32_t i = (uint32_t)(v - t->v);
+    return i < DR_POLY ? &((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->v[i] : 0;
+}
+static void tn_dr_on(track_t *t, voice_t *v)
+{
+    dr_voice_t *s = tn_dr(t, v);
+    if (!s)
+        return;
+    if (!s->live)
+        dr_init(s, rng());
+    dr_note_on(s, &tn_d(t)->d, v->note, !s->live);
+    ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->rel[s - ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->v] = 0;
+}
+static void tn_dr_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{
+    dr_voice_t *s = tn_dr(t, v);
+    int32_t buf[CTL];
+    uint32_t i, k;
+    uint16_t *rel;
+    int32_t g = Q15;
+    if (!s || !s->live)
+        return;
+    rel = &((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->rel[s - ((tn_druid_mem_t *)ENG_MEM((uint32_t)(t - trk) % NPART))->v];
+    if (!v->gate && s->gate) {
+        dr_note_off(s);
+        *rel = 0;
+    }
+    if (!s->gate && *rel < DR_FADE1)
+        (*rel)++;
+    if (!s->gate && *rel >= DR_FADE0) {                /* (the fade: then the voice ends) */
+        if (*rel >= DR_FADE1) {
+            s->live = 0;
+            return;
+        }
+        g = (int32_t)((uint32_t)(DR_FADE1 - *rel) * (uint32_t)Q15 / (DR_FADE1 - DR_FADE0));
+    }
+    for (k = 0; k < NMAC; k++)
+        s->mac[k] = tn_mac(t, k);
+    if (!dr_render(s, &tn_d(t)->d, buf, CTL))
+        return;
+    for (i = 0; i < n && i < CTL; i++)
+        out[i] += voice_amp(tn_clamp((int32_t)(((int64_t)buf[i] * g) >> 15), -32767, 32767), m, i);
+}
+static int tn_dr_done(track_t *t, voice_t *v)
+{
+    dr_voice_t *s = tn_dr(t, v);
+    return !v->gate && (!s || !s->live);
+}
+
 /* ---- RUSSOLO: one organism a part, the keys its notes (POLY 1: a new key, its note on top) ---- */
 static rus_t *tn_rus(track_t *t) { return (rus_t *)ENG_MEM((uint32_t)(t - trk) % NPART); }
 static void tn_rus_on(track_t *t, voice_t *v)
@@ -194,6 +258,8 @@ static const char *const N_HK[HK_N] = {"SUB", "LEAD", "STAB", "PAD", "DRONE", "W
 static const char *const N_RK[RK_N] = {"HOLD", "DUST", "GATES", "CRACKL", "NOR", "XOR", "RING", "CASCAD", "CLANG",
                                        "CHUNKS", "JUMP", "WANDER", "BEND", "QUAD", "BLIPS", "WALK", "CHORD"};
 static const char *const N_BK[BK_N] = {"BONGO", "PLUCK", "CHIME", "FOLDED", "SWELL", "DRONE"};
+static const char *const N_DK[DK_N] = {"PLUCK", "BOWED", "STRUCK", "SITAR", "RATTLE", "HARP", "DRONE", "BELL", "BOWL",
+                                       "PLATE"};
 
 static const preset_t HIVE_PRESETS[] = {
     {"SUB", {HK_SUB, 9, 40, PATH_OPEN, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 1, FX(0, 0, 0, 15)},
@@ -235,6 +301,19 @@ static const preset_t BAY_PRESETS[] = {
     {"FOLDED", {BK_FOLDED, 93, 70, PATH_EXP, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 1, FX(0, 0, 20, 30)},
     {"SWELL", {BK_SWELL, 36, 9, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 15, 20, 65)},
     {"DRONE", {BK_DRONE, 112, 58, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 10, 25, 70)},
+};
+
+static const preset_t DRUID_PRESETS[] = {
+    {"PLUCK", {DK_PLUCK, 17, 60, PATH_OPEN, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 35)},
+    {"BOWED", {DK_BOWED, 42, 9, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 10, 20, 55)},
+    {"STRUCK", {DK_STRUCK, 66, 101, PATH_OPEN, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 40)},
+    {"SITAR", {DK_SITAR, 5, 33, PATH_OPEN, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 25, 45)},
+    {"RATTLE", {DK_RATTLE, 90, 72, PATH_EXP, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 15, 35)},
+    {"HARP", {DK_HARP, 28, 118, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 10, 25, 65)},
+    {"DRONE", {DK_DRONE, 51, 4, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 15, 20, 70)},
+    {"BELL", {DK_BELL, 74, 88, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 25, 60)},
+    {"BOWL", {DK_BOWL, 13, 56, PATH_AMBIENT, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 10, 20, 70)},
+    {"PLATE", {DK_PLATE, 107, 25, PATH_EXP, 0, 0, 0, 0}, {0, 100, 127, 100}, 0, 0, FX(0, 0, 20, 45)},
 };
 
 /* EDIT 2 on RUSSOLO: the kind's own two parameters (Tonitor's names, to four letters) */
@@ -320,6 +399,22 @@ static const engine_t ENG_BAY = {
     .done = tn_ba_done,
     .mem = sizeof(tn_bay_mem_t),
 };
+static const engine_t ENG_DRUID = {
+    .name = "DRUID",
+    .page_title = {"STRINGS", "RINGS"},
+    .edit = {TN_ED(N_DK, DK_N), {"STRC", F_BIPCT, -64, 63, 0, 0, 0}, {"BRIT", F_BIPCT, -64, 63, 0, 0, 0},
+             {"DAMP", F_BIPCT, -64, 63, 0, 0, 0}, {"POS", F_BIPCT, -64, 63, 0, 0, 0}},
+    .presets = DRUID_PRESETS,
+    .npresets = NELEM(DRUID_PRESETS),
+    .knob = {P_E4, P_E5, P_E6, P_E7},
+    .poly = DR_POLY,
+    .note_on = tn_dr_on,
+    .render = tn_dr_render,
+    .block = tn_block,
+    .ownenv = 1,
+    .done = tn_dr_done,
+    .mem = sizeof(tn_druid_mem_t),
+};
 #undef TN_ED
 
 /* ---------------------------------------- the main loop: the level --- */
@@ -328,7 +423,7 @@ static const engine_t ENG_BAY = {
  * loudest under half scale (RUSSOLO: at most x1). Here CAL_MPASS blocks a pass of the main loop */
 #define TN_MBLOCKS 2067u
 #define TN_MOFF 1378u
-static union { hv_voice_t h; rus_t r; ba_voice_t b; } tn_probe __attribute__((section(".pool")));
+static union { hv_voice_t h; rus_t r; ba_voice_t b; dr_voice_t d; } tn_probe __attribute__((section(".pool")));
 static int32_t tn_mwin[TN_MBLOCKS / 16u + 1u];
 static struct { int8_t part; uint8_t eng; uint32_t key, blk, nwin; int64_t acc; int32_t peak; } tn_m = {-1, 0, 0, 0, 0, 0, 1};
 
@@ -344,9 +439,12 @@ static void tn_measure_start(uint32_t p)
     } else if (e == ENGI_RUS) {
         rus_init(&tn_probe.r, d->r.seed ^ 0x77u);
         rus_note_on(&tn_probe.r, &d->r, 48);
-    } else {
+    } else if (e == ENGI_BAY) {
         ba_init(&tn_probe.b, d->b.seed ^ 0x77u);
         ba_note_on(&tn_probe.b, &d->b, 48, 127, 1);
+    } else {
+        dr_init(&tn_probe.d, d->d.seed ^ 0x77u);
+        dr_note_on(&tn_probe.d, &d->d, 48, 1);
     }
     tn_measured[p] = 1;
     tn_m.part = (int8_t)p;
@@ -377,9 +475,12 @@ static void tn_measure_step(void)
                 hv_note_off(&tn_probe.h);
             else if (e == ENGI_BAY)
                 ba_note_off(&tn_probe.b, &probe_d.b);
+            else if (e == ENGI_DRUID)
+                dr_note_off(&tn_probe.d);
         }
         live = e == ENGI_HIVE ? hv_render(&tn_probe.h, &probe_d.h, out, CTL)
-             : e == ENGI_RUS ? rus_render(&tn_probe.r, &probe_d.r, out) : ba_render(&tn_probe.b, &probe_d.b, out, CTL);
+             : e == ENGI_RUS ? rus_render(&tn_probe.r, &probe_d.r, out)
+             : e == ENGI_BAY ? ba_render(&tn_probe.b, &probe_d.b, out, CTL) : dr_render(&tn_probe.d, &probe_d.d, out, CTL);
         if (!live)
             memset(out, 0, sizeof out);
         for (i = 0; i < CTL; i++) {
@@ -407,7 +508,7 @@ static void tn_measure_step(void)
         int32_t g = root ? (int32_t)(1677722u / root) : 4096 * 8;
         int32_t gp = (int32_t)((uint32_t)(Q15 / 2) * 4096u / (uint32_t)tn_m.peak);
         g = g < gp ? g : gp;
-        *tn_out_of(e, d) = e == ENGI_RUS ? tn_clamp(g, 300, 4096) : tn_clamp(g, 64, 4096 * 16);
+        *tn_out_of(e, d) = e == ENGI_RUS ? tn_clamp(g, 300, 4096) : tn_clamp(g, 64, 4096 * (e == ENGI_DRUID ? 48 : 16));
     }
     tn_m.part = -1;
 }

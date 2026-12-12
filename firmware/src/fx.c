@@ -883,7 +883,7 @@ static const uint16_t ENG_VCOST[NENGINES] = {163, FELUCCA_FM4 ? 181 : 0, 162, 67
                                              700,      /* CALIGULA: one organism, about four ANALOG voices (Tonitor) */
                                              650, 120, 240,   /* HIVE RUSSOLO BAYAREA (Felucca_Daniel: a voice, from host
                                                                * timings against CALIGULA: HIVE ~2.5 x a CALIGULA at 4 voices) */
-                                             0, 0,     /* 19 20 reserved */
+                                             350, 0,   /* 19 DRUID (a voice: ~2 ANALOG voices on the host), 20 reserved */
 #endif
 };
 #endif
