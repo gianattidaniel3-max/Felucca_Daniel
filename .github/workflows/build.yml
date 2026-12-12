@@ -81,8 +81,8 @@ jobs:
         run: |
           set -o pipefail
           if ! FELUCCA_VARIANT_B=1 ./build.sh 2>&1 | tee build_b.log; then
-            grep -iE "error|undefined|failed|exceeds|headroom|SystemExit" build_b.log | head -40 | sed 's/^/::error::B: /'
-            tail -15 build_b.log | sed 's/^/::error::B tail: /'
+            grep -iE "error|undefined|failed|exceeds|headroom|SystemExit|overflow|region|fit|overlap|ld:" build_b.log | grep -v "^icons" | head -40 | sed 's/^/::error::B: /'
+            grep -v "^icons\|stringData" build_b.log | tail -25 | sed 's/^/::error::B tail: /'
             exit 1
           fi
           cp build/felucca.fwsc felucca-daniel-B.fwsc
