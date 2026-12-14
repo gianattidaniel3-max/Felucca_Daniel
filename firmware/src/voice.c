@@ -724,7 +724,11 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             if (e->amp)                                 /* the engine's own amplitude curve */
                 env = e->amp(t, v, env);
             m.envq15 = e->ownenv ? 0 : env;
-            m.amp1 = e->ownenv ? env : mulq15(env, v->vel * 258);
+            if (p[P_VELS] > 0) {                        /* Felucca_Daniel VEL: a depth: the level follows the note's */
+                uint32_t mv = v->mvel ? v->mvel : 1u, lv = vel_eff(t, mv) * v->vel / mv;   /* velocity drawn, on */
+                m.amp1 = mulq15(env, (int32_t)(lv > 127u ? 127u : lv) * 258);   /* every engine (UNISON's share kept) */
+            } else
+                m.amp1 = e->ownenv ? env : mulq15(env, v->vel * 258);
             if (p[P_LD_AMP])
                 m.amp1 = mulq15(m.amp1, 32767 - mulq15(p[P_LPOL] ? lfo : (lfo + 32768) >> 1, p[P_LD_AMP] * 258));
             if (fade)                                   /* linear to 0 over the fade */

@@ -891,6 +891,11 @@ static void cal_render_v(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     c->base_t = tn_clamp(m->pitch16, 0, 2047 - 31 * 16);
     for (k = 0; k < NMAC; k++)
         c->mac[k] = (int8_t)tn_clamp(t->p[P_E4 + k], -MAC_MAX, MAC_MAX - 1);
+    {   /* Felucca_Daniel: velocity: WAVEFORM (the plates' sharpness) and MOD DEPTH, around the note at 100 */
+        int32_t vm = vel_mac(t, v, 40);
+        c->mac[0] = (int8_t)tn_clamp(c->mac[0] + vm, -MAC_MAX, MAC_MAX - 1);
+        c->mac[1] = (int8_t)tn_clamp(c->mac[1] + vm, -MAC_MAX, MAC_MAX - 1);
+    }
     if (!cal_render(c, d, buf))
         return;
     for (i = 0; i < n && i < CTL; i++)

@@ -5,7 +5,9 @@
 #define UI_TEST_NO_MAIN
 #include "ui_test.c"
 
-static double part_energy(uint32_t k, uint32_t note)
+static double part_energy_v(uint32_t k, uint32_t note, uint32_t vel);
+static double part_energy(uint32_t k, uint32_t note) { return part_energy_v(k, note, 110); }
+static double part_energy_v(uint32_t k, uint32_t note, uint32_t vel)
 {
     double en = 0;
     uint32_t b, i;
@@ -15,7 +17,7 @@ static double part_energy(uint32_t k, uint32_t note)
         for (b = 0; b < 2000u && (tn_m.part >= 0 || !tn_measured[k]); b++) /* loop do on the box */
             tn_poll();
     }
-    trk_note_on(&trk[k], note, 110);
+    trk_note_on(&trk[k], note, vel);
     for (b = 0; b < 1500u; b++) {
         if (b == 700u)
             trk_note_off(&trk[k], note);
@@ -25,6 +27,22 @@ static double part_energy(uint32_t k, uint32_t note)
             en += (double)o2[i] * o2[i];
     }
     return en;
+}
+
+static void vb_engine(uint32_t k, uint32_t e)          /* part k on engine e, its design drawn and measured */
+{
+    uint32_t n;
+    ui_power_on();                                     /* (no engine fade left over: a note in one would wait for it) */
+    set_engine_of(&trk[k], e);
+    trk[k].engine = trk[k].eng_req;
+    eng_mem_claim(&trk[k]);
+    if (e == 15u) {
+        cal_block(&trk[k]);
+        for (n = 0; n < 4000u; n++) cal_poll();
+    } else {
+        tn_block(&trk[k]);
+        for (n = 0; n < 2000u && (tn_m.part >= 0 || !tn_measured[k]); n++) tn_poll();
+    }
 }
 
 int main(void)
@@ -208,6 +226,58 @@ int main(void)
         bad += check("B: DRUM's CL draws the machines (TRX TRX-P too), XP PL EFM SKIN", okd && seen_trx && seen_xp);
     }
     free(p);
+    {   /* VEL (VOICE 4, P_VELS): AUTO as before; a depth draws the velocity toward 127 and the level follows it */
+        static const uint8_t ENG[5] = {15, ENGI_HIVE, ENGI_RUS, ENGI_DRUID, ENGI_BAY};
+        double lo, hi;
+        int okd = vel_eff(&trk[1], 30) == 30u;
+        trk[1].p[P_VELS] = 1;
+        okd &= vel_eff(&trk[1], 30) == 127u && vel_eff(&trk[1], 127) == 127u;
+        trk[1].p[P_VELS] = 51;
+        okd &= vel_eff(&trk[1], 27) == 77u;
+        trk[1].p[P_VELS] = 101;
+        okd &= vel_eff(&trk[1], 30) == 30u;
+        trk[1].p[P_VELS] = 0;
+        bad += check("VEL: AUTO the velocity as it came; 0 % every note 127; 50 % half way; 100 % as it came", okd);
+        ok = 1;
+        for (i = 0; i < 5u; i++) {                         /* each engine with its own envelopes: VEL 100 % */
+            vb_engine(1, ENG[i]);
+            trk[1].p[P_VELS] = 101;
+            lo = part_energy_v(1, 48, 25);
+            hi = part_energy_v(1, 48, 127);
+            if (getenv("BDBG")) printf("VEL eng %u: 100%% lo %.3g hi %.3g\n", ENG[i], lo, hi);
+            ok &= hi > 0 && lo < hi * 0.5;
+            trk[1].p[P_VELS] = 0;
+        }
+        bad += check("VEL 100 %: a soft note is quieter on CALIGULA HIVE RUSSOLO DRUID BAYAREA", ok);
+        ok = 1;
+        for (i = 0; i < 4u; i++) {                         /* AUTO: the velocity moves their timbre macros */
+            static const uint8_t MK[4][2] = {{0, 1}, {3, 3}, {3, 2}, {1, 1}};   /* CALIG WAVE/DEPTH, HIVE CUT, RUS RAND/CRSH, DRUID BRIT */
+            static const int8_t SP[4][2] = {{40, 40}, {48, 48}, {40, 20}, {56, 56}};
+            uint32_t vv;
+            vb_engine(1, ENG[i]);
+            for (vv = 0; vv < 3u; vv++) {
+                static const uint8_t VV[3] = {20, 100, 127};
+                const int8_t *mac;
+                voice_t *v = &trk[1].v[0];
+                int32_t o2[CTL], want0, want1;
+                uint32_t q;
+                trk_note_on(&trk[1], 48, VV[vv]);
+                for (q = 0; q < NVOICE; q++)
+                    if (trk[1].v[q].active && trk[1].v[q].gate) { v = &trk[1].v[q]; break; }
+                for (q = 0; q < 4u; q++) { memset(o2, 0, sizeof o2); track_render(&trk[1], o2, CTL); }
+                mac = ENG[i] == 15 ? cal_of(&trk[1])->mac : ENG[i] == ENGI_HIVE ? tn_hv(&trk[1], v)->mac
+                    : ENG[i] == ENGI_RUS ? tn_rus(&trk[1])->mac : tn_dr(&trk[1], v)->mac;
+                want0 = (VV[vv] - 100) * SP[i][0] / 100;
+                want1 = (VV[vv] - 100) * SP[i][1] / 100;
+                if (getenv("BDBG")) printf("[mvel %u vi %d vm %d E4 %d E5 %d] ", v->mvel, (int)(v - trk[1].v), (int)vel_mac(&trk[1], v, 40), trk[1].p[P_E4], trk[1].p[P_E5]);
+                if (getenv("BDBG")) printf("VEL eng %u vel %u: mac %d %d want %d %d\n", ENG[i], VV[vv], mac[MK[i][0]], mac[MK[i][1]], want0, want1);
+                ok &= mac[MK[i][0]] == want0 && (MK[i][0] == MK[i][1] || mac[MK[i][1]] == want1);
+                trk_note_off(&trk[1], 48);
+                for (q = 0; q < 3000u; q++) { memset(o2, 0, sizeof o2); track_render(&trk[1], o2, CTL); }
+            }
+        }
+        bad += check("VEL AUTO: the velocity moves CALIGULA's WAVE DEPTH, HIVE's CUT, RUSSOLO's RAND CRSH, DRUID's BRIT (none at 100)", ok);
+    }
     printf("variant_b: %d failed\n", bad);
     return bad != 0;
 }

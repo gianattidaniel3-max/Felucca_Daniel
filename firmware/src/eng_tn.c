@@ -121,7 +121,7 @@ static void tn_hv_on(track_t *t, voice_t *v)
         return;
     if (!h->live)
         hv_init(h, rng());
-    hv_note_on(h, &tn_d(t)->h, v->note, v->vel ? v->vel : 100, !h->live);
+    hv_note_on(h, &tn_d(t)->h, v->note, (int32_t)vel_eff(t, v->vel ? v->vel : 100u), !h->live);
 }
 static void tn_hv_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
@@ -137,6 +137,7 @@ static void tn_hv_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     h->note = tn_clamp((m->pitch16 + 8) >> 4, 0, 127);   /* (bend, glide, TUNE: to the semitone) */
     for (k = 0; k < NMAC; k++)
         h->mac[k] = tn_mac(t, k);
+    h->mac[3] = (int8_t)tn_clamp(h->mac[3] + vel_mac(t, v, 48), -MAC_MAX, MAC_MAX - 1);   /* velocity: CUT */
     if (!hv_render(h, &tn_d(t)->h, buf, CTL))
         return;
     for (i = 0; i < n && i < CTL; i++)
@@ -163,7 +164,7 @@ static void tn_ba_on(track_t *t, voice_t *v)
         return;
     if (!b->live)
         ba_init(b, rng());
-    ba_note_on(b, &tn_d(t)->b, v->note, v->vel ? v->vel : 100, !b->live);
+    ba_note_on(b, &tn_d(t)->b, v->note, (int32_t)vel_eff(t, v->vel ? v->vel : 100u), !b->live);
 }
 static void tn_ba_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
@@ -247,6 +248,7 @@ static void tn_dr_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const
     }
     for (k = 0; k < NMAC; k++)
         s->mac[k] = tn_mac(t, k);
+    s->mac[1] = (int8_t)tn_clamp(s->mac[1] + vel_mac(t, v, 56), -MAC_MAX, MAC_MAX - 1);   /* velocity: the strike's BRIT */
     if (!dr_render(s, &tn_d(t)->d, buf, CTL))
         return;
     for (i = 0; i < n && i < CTL; i++)
@@ -280,6 +282,11 @@ static void tn_rus_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, cons
         rus_release(c);
     for (k = 0; k < NMAC; k++)
         c->mac[k] = tn_mac(t, k);
+    {   /* velocity: harder, wilder: RAND (the chance), CRSH by half */
+        int32_t vm = vel_mac(t, v, 40);
+        c->mac[3] = (int8_t)tn_clamp(c->mac[3] + vm, -MAC_MAX, MAC_MAX - 1);
+        c->mac[2] = (int8_t)tn_clamp(c->mac[2] + vm / 2, -MAC_MAX, MAC_MAX - 1);
+    }
     if (!c->live || !rus_render(c, &tn_d(t)->r, buf))
         return;
     for (i = 0; i < n && i < CTL; i++)

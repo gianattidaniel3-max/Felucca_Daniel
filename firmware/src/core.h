@@ -81,7 +81,7 @@
 enum {                          /* per-track parameters */
     P_LEVEL,
     P_ATK, P_DEC, P_SUS, P_REL,
-    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: unused, kept for the formats / protocol */
+    P_ED_FLT, P_ED_PIT, P_ED_SHP, P_ED_FX,     /* P_ED_FX: unused upstream; Felucca_Daniel: VEL (P_VELS, VOICE 4) */
     P_LRATE, P_LWAVE, P_LPHASE, P_LFADE,
     P_LD_PIT, P_LD_FLT, P_LD_SHP, P_LD_AMP,
     P_AMODE, P_ARATE, P_AOCT, P_AGATE,
@@ -112,6 +112,12 @@ enum {                          /* per-track parameters */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
+/* Felucca_Daniel: VEL (VOICE 4), in the id upstream left unused (P_ED_FX: every project and preset holds 0 there, and
+ * no format grows). 0 AUTO: as before, each engine its own (the voice engines' level follows the velocity fully; the
+ * engines with their own envelopes leave the level, their timbre follows it). 1..101: a depth of 0..100 %, the same
+ * for every engine: the velocity a note plays at is drawn toward 127 by the rest (0 %: every note as 127, the sound as
+ * drawn at full), and the level follows it, whatever the engine (voice.c vel_eff) */
+#define P_VELS P_ED_FX
 
 enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
@@ -367,6 +373,26 @@ typedef struct track {
     int16_t m_rnd;               /* .. its RAND */
     int32_t m_env;               /* the amp envelope of voice m_vi, last block (Q15) */
 } track_t;
+
+/* Felucca_Daniel: VEL (P_VELS, VOICE 4). The velocity a note of track t plays at: AUTO (0) as it came, a depth d
+ * (1..101: 0..100 %) drawn toward 127 by the rest: 127 - d (127 - vel) */
+static inline uint32_t vel_eff(const track_t *t, uint32_t vel)
+{
+    int32_t s = t->p[P_VELS];
+    if (s <= 0)
+        return vel;
+    if (s > 101)
+        s = 101;
+    return 127u - (uint32_t)((s - 1) * (127 - (int32_t)vel) / 100);
+}
+/* the engines with their own envelopes (CALIGULA, HIVE, RUSSOLO, DRUID): the velocity as a move of a macro, in its
+ * units (-64..63), around the note at 100 (the keys' and the steps' own: the sound as drawn there). span: the move at
+ * velocity 0 (a note at 127 moves it by 27 % of span the other way) */
+static inline int32_t vel_mac(const track_t *t, const voice_t *v, int32_t span)
+{
+    int32_t e = (int32_t)vel_eff(t, v->mvel ? v->mvel : 100u);
+    return (e - 100) * span / 100;
+}
 /* the audio ISR indexes trk[] with a multiply by a small immediate and a shift while the size is a multiple of 16; 1.5's
  * new track parameters (the INSERT, the filter TYPE, ENV SYNC) and state would make it no multiple (the constant
  * loaded first: +3 % on the ISR's static cost, target_budget.py): one pad, rsv_sz, keeps it */
